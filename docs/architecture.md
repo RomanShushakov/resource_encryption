@@ -144,4 +144,4 @@ The cryptographic key hierarchy, authenticated resource encryption and decryptio
 
 ![Encryption and data flow](diagrams/encryption_data_flow.png)
 
-The diagrams are maintained as PNG exports from editable Figma originals. Update them alongside relevant implementation changes.
+Update the architecture diagrams alongside relevant implementation changes.
