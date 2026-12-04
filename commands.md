@@ -48,6 +48,8 @@ export WASM_BINDGEN_TEST_TIMEOUT=240
 ```
 
 Keep machine-specific driver paths outside the repository configuration. Other platforms require a compatible browser and WebDriver installation.
+Snap mount namespace warnings were observed during the 0.1.1 regression, but
+both dedicated Worker WASM suites passed without system configuration changes.
 
 ## Native and WASM verification
 
@@ -162,8 +164,9 @@ The target directory is ignored. The generated module is a development artifact,
 ## JavaScript verification
 
 ```bash
-for file in browser/*.js tests/browser/*.js tests/worker/*.js tests/worker/*.mjs; do
+for file in browser/*.js tests/browser/*.js tests/worker/*.js tests/worker/*.mjs tests/sdk/*.js; do
     node --check "$file" || break
+    printf '[PASS] %s\n' "$file"
 done
 node --test tests/worker/protocol.test.mjs
 ```
@@ -186,6 +189,7 @@ Open the following URLs and run each suite with the tab visible. The server bind
 - http://localhost:8765/tests/worker/termination.html
 - http://localhost:8765/tests/worker/recovery.html
 - http://localhost:8765/tests/worker/concurrency.html
+- http://localhost:8765/tests/worker/state_notifications.html
 
 Clear the browser cache or use a hard reload if modified JavaScript appears stale.
 
@@ -208,6 +212,37 @@ cmp THIRD_PARTY_LICENSES.txt npm_pkg/THIRD_PARTY_LICENSES.txt
 
 The generator collects top-level notices for the target-filtered Cargo inventory, including build and development dependencies. Review additional toolchain and embedded notices as applicable. It is not a complete license audit. The package metadata must explicitly include `THIRD_PARTY_LICENSES.txt` in `files`.
 
+### Runtime consistency verification
+
+After assembly, compare the generated runtime with the source and development
+WASM bindings (generate `target/browser` first using the command above).
+The Worker import path is intentionally different in the packaged runtime.
+
+```bash
+for file in protocol.js resource_encryption.client.js; do
+    cmp "browser/$file" "npm_pkg/runtime/$file" || break
+    printf '[PASS] %s\n' "$file"
+done
+
+sed 's|"../target/browser/resource_encryption.js"|"./wasm/resource_encryption.js"|' \
+    browser/resource_encryption.worker.js \
+    | cmp - npm_pkg/runtime/resource_encryption.worker.js
+
+for file in target/browser/*; do
+    name=$(basename "$file")
+    cmp "$file" "npm_pkg/runtime/wasm/$name" || break
+    printf '[PASS] %s\n' "$name"
+done
+
+for file in npm_pkg/index.js npm_pkg/runtime/*.js npm_pkg/runtime/wasm/*.js; do
+    node --check "$file" || break
+    printf '[PASS] %s\n' "$file"
+done
+```
+
+Require all seven runtime comparisons and all five syntax checks to succeed.
+A loop stopping early is a failed verification.
+
 ### SDK verification
 
 ```bash
@@ -215,37 +250,108 @@ npm exec --yes --package=typescript@5.9.3 -- tsc \
     --noEmit --strict --target ES2022 --module ESNext \
     --moduleResolution Bundler --lib ES2022,DOM \
     tests/sdk/types.test.ts
+grep -c '@ts-expect-error' tests/sdk/types.test.ts
 python3 tests/serve.py
 ```
 
-Open http://127.0.0.1:8765/tests/sdk/ and run the 14 smoke checks. Stop the server with Ctrl+C. Initial Vite development-mode initialization was verified separately in Open WebUI; production bundling remains pending.
+Open http://127.0.0.1:8765/tests/sdk/ and run the 22 smoke checks. Expected TypeScript negative case count: 32, with successful strict compilation. Stop the server with Ctrl+C. Initial Vite development-mode initialization was verified separately in Open WebUI; production bundling remains pending.
 
 ### Archive creation and inspection
 
 ```bash
+version=$(node -p "require('./npm_pkg/package.json').version")
 mkdir -p target/npm
 (cd npm_pkg && npm pack --dry-run)
 (cd npm_pkg && npm pack --pack-destination ../target/npm)
-tar -tzf target/npm/resource-encryption-0.1.0.tgz
-sha256sum target/npm/resource-encryption-0.1.0.tgz
+tar -tzf "target/npm/resource-encryption-${version}.tgz"
+sha256sum "target/npm/resource-encryption-${version}.tgz"
 ```
 
-The initial documented package is expected to contain 13 files: seven generated runtime files, two public entry files, package.json, README.md, LICENSE and THIRD_PARTY_LICENSES.txt. The dry run does not create an archive. Regenerate the archive after any change to package contents.
+The package is expected to contain 13 files: seven generated runtime files, two public entry files, package.json, README.md, LICENSE and THIRD_PARTY_LICENSES.txt. The dry run does not create an archive. Regenerate the archive after any change to package contents. Do not publish
+a development archive under an already published version.
 
 ### Repeated assembly verification
 
 ```bash
-mkdir -p target/npm/reproducibility
-cp target/npm/resource-encryption-0.1.0.tgz target/npm/reproducibility/original.tgz
-find npm_pkg/runtime -type f -print0 | sort -z | xargs -0 sha256sum \
-    > target/npm/reproducibility/runtime_before.sha256
+version=$(node -p "require('./npm_pkg/package.json').version")
+repeat_dir="target/npm/reproducibility/v${version}"
+mkdir -p "$repeat_dir"
+cp "target/npm/resource-encryption-${version}.tgz" "$repeat_dir/first-build.tgz"
+sha256sum npm_pkg/runtime/*.js npm_pkg/runtime/wasm/* > "$repeat_dir/runtime.sha256"
 ./scripts/build_npm_package.sh
-sha256sum --check target/npm/reproducibility/runtime_before.sha256
-(cd npm_pkg && npm pack --pack-destination ../target/npm)
-cmp target/npm/reproducibility/original.tgz target/npm/resource-encryption-0.1.0.tgz
+npm pack ./npm_pkg --pack-destination "$PWD/target/npm"
+cp "target/npm/resource-encryption-${version}.tgz" "$repeat_dir/second-build.tgz"
+sha256sum --check "$repeat_dir/runtime.sha256"
+sha256sum "$repeat_dir/first-build.tgz" "$repeat_dir/second-build.tgz"
+cmp "$repeat_dir/first-build.tgz" "$repeat_dir/second-build.tgz"
 ```
 
-This checks repeatability with unchanged package inputs and the same compiled artifact and toolchain. It is not a clean-machine reproducible compilation test.
+Require all seven checksums and the archive comparison to succeed. This checks
+repeatability with unchanged inputs and cached compilation, not independent
+clean-machine reproducibility.
+
+### Isolated archive consumer verification
+
+Run from the SDK repository. Keep the temporary directory until verification
+is complete.
+
+```bash
+SDK_ROOT="$PWD"
+version=$(node -p "require('./npm_pkg/package.json').version")
+SDK_ARCHIVE="$SDK_ROOT/target/npm/resource-encryption-${version}.tgz"
+SDK_CONSUMER=$(mktemp -d /tmp/resource-encryption-consumer.XXXXXX)
+cd "$SDK_CONSUMER"
+npm init -y
+npm pkg set type=module
+npm install --save-exact --ignore-scripts --no-audit --no-fund "$SDK_ARCHIVE"
+npm ls --all
+node --input-type=module -e 'console.log(import.meta.resolve("resource-encryption"))'
+node --input-type=module -e '
+import * as sdk from "resource-encryption";
+if (Object.keys(sdk).length !== 11 ||
+    typeof sdk.ResourceEncryptionClient.prototype.subscribeState !== "function") {
+    throw new Error("Unexpected public SDK contract");
+}
+console.log("[PASS] Public SDK contract");
+'
+```
+
+Compare the installed files and runtime checksums:
+
+```bash
+(
+    set -euo pipefail
+    archive_dir=$(mktemp -d)
+    trap 'rm -rf -- "$archive_dir"' EXIT
+    tar -xzf "$SDK_ARCHIVE" -C "$archive_dir"
+    diff -qr "$archive_dir/package" node_modules/resource-encryption
+)
+sed 's|npm_pkg/runtime/|node_modules/resource-encryption/runtime/|' \
+    "$SDK_ROOT/target/npm/reproducibility/v${version}/runtime.sha256" \
+    | sha256sum --check
+```
+
+Reuse the TypeScript contract and browser smoke test with installed imports:
+
+```bash
+sed 's|\.\./\.\./npm_pkg/index\.js|resource-encryption|g' \
+    "$SDK_ROOT/tests/sdk/types.test.ts" > types.test.ts
+grep -n 'resource-encryption' types.test.ts
+grep -c '@ts-expect-error' types.test.ts
+npx --yes --package typescript@5.9.3 tsc --noEmit --strict \
+    --target ES2022 --module ESNext --moduleResolution bundler types.test.ts
+cp "$SDK_ROOT/tests/sdk/index.html" ./index.html
+sed 's|\.\./\.\./npm_pkg/index\.js|./node_modules/resource-encryption/index.js|g' \
+    "$SDK_ROOT/tests/sdk/smoke.js" > smoke.js
+grep -n 'import' smoke.js
+node --check smoke.js
+python3 -m http.server 8766 --bind 127.0.0.1
+```
+
+Open http://127.0.0.1:8766/ and require all 22 smoke checks to pass. Confirm the
+reported library version matches the release and the format is 1. Check that
+runtime requests load from node_modules/resource-encryption. Stop the server
+with Ctrl+C and return to the repository with `cd "$SDK_ROOT"`.
 
 ### npm authentication and release
 
@@ -277,7 +383,7 @@ git diff --check
 git ls-files .
 ```
 
-Stage only intended changes after reviewing them. For the documentation update, include the new Markdown files and SVGs only after they exist. Check staged changes (including newly added files):
+Stage only intended changes after reviewing them. Include the intended Markdown, diagram and test files after review. Check staged changes (including newly added files):
 
 ```bash
 git diff --cached --stat
@@ -285,4 +391,4 @@ git diff --cached --check
 git diff --cached
 ```
 
-Commit and push after review. Do not stage generated artifacts, secrets or unrelated changes. Documentation-only updates do not require republishing the immutable 0.1.0 package.
+Commit and push after review. Do not stage generated artifacts, secrets or unrelated changes. Documentation-only updates do not require republishing the immutable 0.1.0 package. The lifecycle extension requires a new release version.

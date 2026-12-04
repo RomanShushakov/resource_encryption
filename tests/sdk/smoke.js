@@ -1,3 +1,4 @@
+
 import * as sdk from "../../npm_pkg/index.js";
 
 const {
@@ -18,6 +19,14 @@ function log(message) {
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
+}
+
+function assertStates(actual, expected) {
+  assert(
+    actual.length === expected.length &&
+    actual.every((state, index) => state === expected[index]),
+    `Expected states [${expected.join(", ")}], received [${actual.join(", ")}]`
+  );
 }
 
 async function expectError(operation, type, code) {
@@ -76,10 +85,52 @@ async function runTests() {
     log("[PASS] Public exports (11)");
 
     client = new ResourceEncryptionClient(configuration);
+
+    const states = [];
+
+    const unsubscribe = client.subscribeState(
+      state => states.push(state)
+    );
+
+    assert(typeof unsubscribe === "function", "Missing unsubscribe function");
+    assertStates(states, ["initializing"]);
+    log("[PASS] Synchronous initial state notification");
+
+    const independentStates = [];
+
+    const listener = state => independentStates.push(state);
+
+    const unsubscribeFirst = client.subscribeState(listener);
+    const unsubscribeSecond = client.subscribeState(listener);
+
+    assertStates(independentStates, ["initializing", "initializing"]);
+
+    unsubscribeFirst();
+    unsubscribeFirst();
+
     await client.ready();
     assert(client.state === "ready", "Client not ready");
     assert(await client.status() === "uninitialized", "Unexpected initial state");
     log("[PASS] Packaged Worker and WASM initialized");
+
+    assertStates(states, ["initializing", "ready"]);
+    log("[PASS] Client readiness notification");
+
+    assertStates(independentStates, ["initializing", "initializing", "ready"]);
+
+    unsubscribeSecond();
+
+    log("[PASS] Independent subscriptions and unsubscription");
+
+    const lateStates = [];
+
+    const unsubscribeLate = client.subscribeState(
+      state => lateStates.push(state)
+    );
+
+    assertStates(lateStates, ["ready"]);
+    log("[PASS] Late readiness subscription");
+
     const version = await client.libraryVersion();
     const format = await client.formatVersion();
     assert(typeof version === "string" && version.length > 0, "Invalid library version");
@@ -119,11 +170,54 @@ async function runTests() {
     assert(typeof backup === "string" && backup.length > 0, "Missing backup");
     log("[PASS] Backup export");
 
+    assertStates(states, ["initializing", "ready"]);
+    assertStates(lateStates, ["ready"]);
+    assertStates(independentStates, ["initializing", "initializing", "ready"]);
+    log("[PASS] Runtime state preserved during vault operations and recoverable errors");
+
     client.terminate();
     await expectError(() => client.status(), ResourceEncryptionError,
       ErrorCode.WORKER_TERMINATED);
     log("[PASS] Client termination");
+
+    client.terminate();
+
+    assert(client.state === "terminated", "Expected terminated client");
+    assertStates(states, ["initializing", "ready", "terminated"]);
+    assertStates(lateStates, ["ready", "terminated"]);
+    assertStates(independentStates, ["initializing", "initializing", "ready"]);
+    log("[PASS] Terminal notification and duplicate suppression");
+
+    unsubscribe();
+    unsubscribeLate();
+
+    const terminalStates = [];
+
+    const unsubscribeTerminal = client.subscribeState(
+      state => terminalStates.push(state)
+    );
+
+    assert(typeof unsubscribeTerminal === "function", "Missing terminal unsubscribe function");
+    assertStates(terminalStates, ["terminated"]);
+
+    client.terminate();
+
+    unsubscribeTerminal();
+    unsubscribeTerminal();
+
+    assertStates(terminalStates, ["terminated"]);
+    log("[PASS] Late terminal subscription");
+
     client = new ResourceEncryptionClient(configuration);
+
+    const recoveryStates = [];
+
+    const unsubscribeRecovery = client.subscribeState(
+      state => recoveryStates.push(state)
+    );
+
+    assertStates(recoveryStates, ["initializing"]);
+
     await client.ready();
     await client.initialize();
     assert(await client.status() === "locked", "Expected persisted locked vault");
@@ -135,6 +229,21 @@ async function runTests() {
     await client.close();
     assert(await client.status() === "uninitialized", "Expected closed vault");
     log("[PASS] Close vault");
+
+    assertStates(recoveryStates, ["initializing", "ready"]);
+
+    client.terminate();
+
+    assertStates(recoveryStates, ["initializing", "ready", "terminated"]);
+    assertStates(states, ["initializing", "ready", "terminated"]);
+    assertStates(lateStates, ["ready", "terminated"]);
+    assertStates(terminalStates, ["terminated"]);
+    assertStates(independentStates, ["initializing", "initializing", "ready"]);
+
+    unsubscribeRecovery();
+
+    log("[PASS] Independent lifecycle of replacement client");
+
     passed = true;
   } catch (error) {
     log(`[FAIL] ${error.stack ?? error.message}`);

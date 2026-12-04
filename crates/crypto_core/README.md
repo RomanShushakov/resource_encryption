@@ -1,6 +1,6 @@
 # crypto_core
 
-Platform-independent cryptographic primitives and versioned encrypted envelopes for resource-encryption 0.1.0.
+Platform-independent cryptographic primitives and versioned encrypted envelopes for resource-encryption 0.1.1.
 
 ## Responsibilities
 
@@ -67,7 +67,7 @@ cargo test -p crypto_core --locked
 cargo check -p crypto_core --locked --target wasm32-unknown-unknown
 ```
 
-The v0.1.0 source contains 128 native unit tests, previously reported passing during the release regression. The WASM target uses getrandom with the wasm_js feature; browser execution is exercised through the higher-level runtime tests.
+The 128 native unit tests passed during both the v0.1.0 release regression and the v0.1.1 development regression. The WASM target uses getrandom with the wasm_js feature; browser execution is exercised through the higher-level runtime tests.
 
 ## Security boundaries
 

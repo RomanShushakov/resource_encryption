@@ -2,10 +2,10 @@
 
 ## Baseline and status
 
-This document records the reported local verification of resource-encryption
-0.1.0, with source baseline b2e5d2b and subsequent OWUI development-mode
-initialization. Results are historical local executions, not a fresh regression
-performed during documentation preparation. All test data is synthetic.
+This document records the local regression of the upcoming resource-encryption
+0.1.1 release, completed on 2026-12-04, and historical verification of 0.1.0
+(source baseline b2e5d2b). Historical performance measurements and published
+archive hashes are retained separately. All test data is synthetic.
 
 ## Automated regression
 
@@ -39,19 +39,48 @@ full Window-context coverage for the final revision.
 | worker/termination.html | Termination, timeout and malformed responses | 28 |
 | worker/recovery.html | Worker recreation and persistent recovery | 22 |
 | worker/concurrency.html | Shared access, conflicts, installation and recovery | 154 |
-| sdk/index.html | Packaged SDK public exports and persistent lifecycle | 14 |
+| worker/state_notifications.html | Runtime subscriptions, failure, termination and reentrancy | 38 |
+| sdk/index.html | Packaged SDK public exports, runtime notifications and persistent lifecycle | 22 |
 
 Counts describe reported checks or groups, not necessarily individual assertions.
-All listed suites passed in the reported local runs. See [commands.md](../commands.md)
+All 11 source-level browser suites and the separate packaged SDK suite passed
+in the 0.1.1 development regression. See [commands.md](../commands.md)
 for build and execution commands. Build the browser WASM artifact before running
 source-level browser suites and assemble the npm runtime before the SDK suite.
 The local server binds to loopback port 8765 and enables cross-origin isolation
 for shared-buffer rejection testing. Keep benchmark tabs visible and hard reload
 if cached JavaScript is stale.
 
+## Client runtime state notifications
+
+The new state notification suite passed 38 checks, using real dedicated
+Workers and controlled Worker test doubles.
+
+| Area | Checks |
+|---|---:|
+| Subscription | 6 |
+| Unsubscription | 6 |
+| Termination | 4 |
+| Runtime failure | 7 |
+| Recoverable operation error | 1 |
+| Reentrancy | 8 |
+| Synchronous listener exception isolation | 6 |
+| Total | 38 |
+
+Coverage includes immediate synchronous state delivery, independent registrations,
+late subscriptions, idempotent unsubscription, initialization and operation
+timeouts, invalid responses, terminal cleanup and suppression of obsolete
+notifications during reentrant transitions. Recoverable vault errors and vault
+state changes do not themselves change the client runtime state.
+
+The suite does not establish detection of every silent Worker failure, physical
+memory reclamation or handling of rejected promises from asynchronous listeners.
+Listeners must be synchronous. The 38 checks are part of the browser integration
+suites, not additional automated regression tests.
+
 ## Persistent concurrency
 
-The final concurrency run reported 154 passing checks across 16 groups in
+The historical 0.1.0 concurrency run reported 154 passing checks across 16 groups in
 approximately 11.66 seconds.
 
 | Area | Checks |
@@ -77,9 +106,8 @@ ambiguous interruption.
 
 ## Performance observations
 
-Reported persistent-vault release-build medians in milliseconds (five
-iterations per size, 30 iterations per pipeline). These replace the earlier
-nonpersistent pipeline measurements as the current reference.
+Historical 0.1.0 persistent-vault release-build medians in milliseconds (five
+iterations per size, 30 iterations per pipeline). These are retained as a reference, not new 0.1.1 measurements.
 
 | Plaintext | Direct encrypt | Direct decrypt | Direct update | Worker encrypt | Worker decrypt | Worker update |
 |---|---:|---:|---:|---:|---:|---:|
@@ -107,7 +135,7 @@ resource reclamation but does not prove physical erasure.
 
 ## Responsiveness
 
-Reported single observations in a visible, cross-origin isolated browser tab,
+Historical 0.1.0 single observations in a visible, cross-origin isolated browser tab,
 with timer monitoring and animation frame callbacks. Values are milliseconds.
 
 | Operation | Latency | Synchronous submission | Max timer delay | P95 frame interval |
@@ -127,7 +155,7 @@ runtime memory limit.
 
 ## Termination and recovery
 
-The termination suite reported 28 checks in 1.09 seconds; recovery reported
+In the historical 0.1.0 measurements, the termination suite reported 28 checks in 1.09 seconds; recovery reported
 22 checks in 2.94 seconds. Explicit termination settled outstanding creation
 and resource operations in approximately 0.30 and 0.17 ms respectively. A
 simulated operation timeout settled in 115.84 ms. Timeout and malformed-result
@@ -138,6 +166,60 @@ Resource envelopes remain application-owned; IndexedDB persists the master
 envelope and vault metadata only.
 
 ## SDK and release verification
+
+### 0.1.1 release preparation
+
+- Complete automated regression: 545 tests passed (298 native, 204 WASM,
+  43 JavaScript protocol).
+- All 11 source-level browser suites passed, including 38 notification checks.
+- Packaged SDK smoke: 22 checks passed after fresh runtime assembly.
+- TypeScript 5.9.3 strict compilation passed, including 32 negative cases.
+- JavaScript syntax: 16 source/test files and five packaged files passed.
+- All seven generated runtime comparisons passed, with the expected Worker
+  WASM import path normalization.
+- Package assembly verified 11 public runtime exports and 13 archive files.
+- Rust implementation, locked dependencies and protocol remain unchanged.
+
+The regression above was performed before the version increment, using a development archive labeled 0.1.0. That archive must not be published. The final 0.1.1 runtime and archive were subsequently regenerated and verified.
+
+#### Final 0.1.1 release candidate
+
+| Property | Result |
+|---|---|
+| Archive | resource-encryption-0.1.1.tgz |
+| Compressed size | 182.9 kB |
+| Unpacked size | 778.9 kB |
+| Archive files | 13 |
+| Runtime dependencies | 0 |
+| Public runtime exports | 11 |
+| Runtime comparisons and repeated checksums | 7/7 |
+| Archive-to-package file comparisons | 13/13 |
+| Repeated archive assembly | Byte-identical |
+| Installed package integrity | 13/13 files matched |
+| Installed runtime checksums | 7/7 |
+| Installed TypeScript contract | Strict compilation; 32 negative cases |
+| Installed browser smoke checks | 22/22 |
+| Observed smoke execution time | 532.10 ms |
+| Reported library / envelope format | 0.1.1 / 1 |
+| Rust / Cargo | 1.100.1 / 1.100.1 |
+| wasm-bindgen | 0.2.130 |
+| Node.js / npm | 26.13.0 / 11.20.0 |
+| TypeScript | 5.9.3 |
+
+- SHA-1: `185f70dff97d9761153c9c4ff60a021b39920196`.
+- SHA-256: `174b12754b90bde66202f9516553202a28b1abc6a056d68c4700ebec6ce016cf`.
+
+The archive was installed outside the source repository with installation
+scripts disabled. Node resolved the installed public entry point, and the
+browser loaded the client, Worker and WASM from the installed package on
+loopback port 8766. The smoke suite reported successful lifecycle notifications,
+vault operations, resource round trips, backup export, replacement Worker
+recovery and database cleanup. The observed execution time is not a benchmark
+or guarantee. The final archive is verified locally; publication and registry
+retrieval remain pending. Repeatability used the same environment and existing
+Cargo cache, not independent clean compilation.
+
+### Historical 0.1.0 release
 
 - Public npm package: resource-encryption@0.1.0.
 - Packaged SDK smoke: 14 checks passed.
@@ -160,8 +242,9 @@ The published SDK was installed in Open WebUI 0.13.5 using Node.js 22.23.5,
 Vite 5.4.21 and SvelteKit 2.70.3. Development-mode client creation, Worker/WASM
 initialization, version queries and empty persistent vault initialization
 succeeded after excluding resource-encryption from Vite dependency optimization.
-Full vault/resource lifecycle tests, persistence/recovery inside OWUI and
-production bundling remain pending. No actual encrypted OWUI resource storage
+The subsequent OWUI adapter development has not yet integrated the 0.1.1
+lifecycle API. Full browser vault/resource lifecycle tests, persistence/recovery
+inside OWUI and production bundling remain pending. No actual encrypted OWUI resource storage
 or inference integration is claimed.
 
 ## Limitations

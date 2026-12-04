@@ -4,7 +4,7 @@ An independent browser-side resource encryption SDK powered by Rust and WebAssem
 
 ## Current status
 
-Version 0.1.0 is published as [resource-encryption](https://www.npmjs.com/package/resource-encryption). The standalone persistent vault and SDK have completed regression testing. Initial development-mode initialization in Open WebUI 0.13.5 has succeeded; full application integration and production bundling remain pending.
+Version 0.1.0 is published as [resource-encryption](https://www.npmjs.com/package/resource-encryption). Version 0.1.1 introduces client runtime state subscriptions, has passed release candidate verification and is awaiting publication. The lifecycle extension and the complete standalone SDK regression suite have passed verification. Initial development-mode initialization in Open WebUI 0.13.5 has succeeded; full application integration and production bundling remain pending.
 
 This is an experimental cryptographic foundation, not an independently audited security product. See [SECURITY.md](SECURITY.md) for the threat model.
 
@@ -16,6 +16,7 @@ This is an experimental cryptographic foundation, not an independently audited s
 - Persistent account-scoped vault records in IndexedDB.
 - Transactional creation, restoration and passphrase changes, with stale-record detection.
 - Asynchronous dedicated Worker execution and a typed JavaScript API.
+- Client runtime state subscriptions with synchronous notifications and explicit unsubscription (v0.1.1).
 - Chat, note and file resource types, with a 16 MiB plaintext limit per resource.
 - Encrypted master key backup and recovery; application-owned resource persistence.
 
@@ -25,7 +26,13 @@ This is an experimental cryptographic foundation, not an independently audited s
 npm install --save-exact resource-encryption@0.1.0
 ```
 
+The installation command above selects the currently published release. The lifecycle subscription API described below requires v0.1.1.
+
 The package includes the compiled WASM runtime and TypeScript declarations, with no npm runtime dependencies. Consumers require a modern browser supporting module Workers, WASM, IndexedDB and secure randomness. Construct the client in a browser context. See the [consumer guide](npm_pkg/README.md) for the complete API, examples and Vite configuration.
+
+## Client runtime notifications
+
+Version 0.1.1 introduces `subscribeState(listener)`, which synchronously delivers the current client state and returns an idempotent unsubscribe function. Applications can observe readiness, detected runtime failures and explicit termination without polling. Client runtime state is independent of persistent vault status; applications must still check vault status and manage resource access and plaintext cleanup. See the [consumer guide](npm_pkg/README.md) for the subscription contract and usage.
 
 ## Architecture
 
@@ -72,7 +79,9 @@ cargo test --workspace --locked
 ./scripts/build_npm_package.sh
 ```
 
-Previously reported verification: 298 native Rust tests, 204 WASM-specific tests and 43 JavaScript protocol tests passed. Additional browser suites include 154 concurrency checks and 14 packaged SDK smoke checks. TypeScript 5.9.3 strict consumer compilation passed. Repeated assembly produced identical runtime files and archives with unchanged inputs on the same toolchain; this is not independent reproducible compilation.
+The v0.1.1 development cycle passed 298 native Rust tests, 204 WASM-specific tests and 43 JavaScript protocol tests (545 automated tests). All 11 source-level browser integration suites passed, including 154 concurrency checks and 38 client lifecycle notification checks. The freshly assembled SDK passed 22 smoke checks, and TypeScript 5.9.3 strict consumer compilation passed with 32 negative compilation cases. All seven generated runtime files matched their development counterparts after normalizing the Worker WASM import path.
+
+For v0.1.0, repeated assembly produced identical runtime files and archives with unchanged inputs on the same toolchain; this is not independent reproducible compilation. For v0.1.1, repeated assembly also produced seven identical runtime artifacts and byte-identical archives. Installation from the verified archive in an isolated consumer project passed strict TypeScript compilation and all 22 browser smoke checks. See [release verification](tests/README.md#011-release-preparation) for measurements and hashes.
 
 ## Roadmap
 
@@ -81,7 +90,9 @@ Previously reported verification: 298 native Rust tests, 204 WASM-specific tests
 | Cryptographic core, IndexedDB and persistent vault | Implemented and tested |
 | Browser SDK and npm distribution | Published v0.1.0 |
 | OWUI development initialization | Verified |
-| Technical documentation and diagrams | Completed for v0.1.0 |
+| Client runtime state subscriptions | Implemented and tested for v0.1.1 |
+| Technical documentation and diagrams | v0.1.1 update complete |
+| SDK v0.1.1 distribution | Release candidate verified; publication pending |
 | OWUI vault/resource operations and recovery | Pending |
 | OWUI production build | Pending |
 | Encrypted application persistence and inference integration | Pending |

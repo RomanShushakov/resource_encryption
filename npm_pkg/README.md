@@ -2,12 +2,12 @@
 
 Browser-side resource encryption SDK powered by Rust and WebAssembly. Encrypt application resources before sending them to a persistence service, while keeping the vault's master key on the client.
 
-Version 0.1.0 supports chats, notes and files, persistent local vaults, encrypted backups and passphrase changes. Cryptographic operations run asynchronously in a dedicated Web Worker. The package includes its compiled WASM runtime and TypeScript declarations and has no npm runtime dependencies.
+Version 0.1.1 adds client runtime state subscriptions to the existing SDK. The SDK supports chats, notes and files, persistent local vaults, encrypted backups and passphrase changes. Cryptographic operations run asynchronously in a dedicated Web Worker. The package includes its compiled WASM runtime and TypeScript declarations and has no npm runtime dependencies.
 
 ## Installation
 
 ```sh
-npm install resource-encryption
+npm install --save-exact resource-encryption@0.1.1
 ```
 
 The SDK uses native ES modules and requires a modern browser with WebAssembly, module Workers, IndexedDB and secure random generation. Serve the application over HTTPS (localhost is suitable for development). TypeScript 5.9.3 is the verified compiler baseline. JavaScript consumers do not need TypeScript, Rust or wasm-bindgen.
@@ -142,13 +142,45 @@ Call `ready()` and then `initialize()` before using the vault. Initialization lo
 
 `lock()` discards the unlocked key without deleting the local record. `close()` closes local storage and returns the vault to the uninitialized state; call `initialize()` again to reopen it. `terminate()` permanently shuts down the client and its Worker. Create a new client with the same account and database configuration to recover a persisted vault, then initialize and unlock it.
 
+## Client runtime state subscriptions
+
+Since v0.1.1, applications can observe the client runtime without polling its `state` property. The subscription API is synchronous and independent of vault operations.
+
+```typescript
+import type { ClientState, ClientStateListener } from "resource-encryption";
+
+// client is the ResourceEncryptionClient owned by the application.
+const listener: ClientStateListener = (state: ClientState) => {
+  // Update application runtime state synchronously.
+  if (state === "failed" || state === "terminated") {
+    // Invalidate access to resources and discard decrypted UI state.
+  }
+};
+
+const unsubscribe = client.subscribeState(listener);
+
+// When this observer is no longer needed:
+unsubscribe();
+```
+
+The listener receives the current state before `subscribeState()` returns. Register each observer independently; registering the same function twice creates two subscriptions. The returned function removes only its own registration and can be called repeatedly. Passing a non-function listener throws `TypeError`.
+
+The runtime starts in `initializing`, can become `ready`, and can enter `failed` or `terminated` from either nonterminal state. Terminal states cannot change. Terminal notifications follow internal shutdown cleanup, and the client clears registered subscriptions after notification. A subscription created after shutdown receives the terminal state immediately without being retained.
+
+Callbacks can subscribe, unsubscribe or terminate the client during notification. Removed registrations are skipped, new registrations receive the current state immediately, and obsolete notifications stop if a callback causes another state transition. Listeners must be synchronous. Synchronous exceptions are isolated from the runtime; rejected promises returned by asynchronous listeners are not handled.
+
+Runtime readiness does not imply an unlocked or initialized vault. Locking, unlocking, closing and other vault operations do not themselves produce runtime state notifications. Recoverable errors can invalidate vault state while the client remains ready. Inspect operation errors and vault status separately.
+
+Notifications report runtime transitions detected by the SDK, not every possible silent Worker failure. Applications must manage their own authenticated session, invalidate resource access on terminal states or account changes, and revalidate access after asynchronous operations before using returned plaintext. Unsubscribing does not terminate the client, and terminating the client does not erase application-owned plaintext.
+
 ## Public API
 
-All methods except `terminate()` return Promises. Binary inputs are `Uint8Array<ArrayBuffer>` in TypeScript. `ResourceType` is `"chat" | "note" | "file"`.
+All methods except `subscribeState()` and `terminate()` return Promises. Binary inputs are `Uint8Array<ArrayBuffer>` in TypeScript. `ResourceType` is `"chat" | "note" | "file"`.
 
 | Method or property | Result | Purpose |
 | --- | --- | --- |
 | state | ClientState | Read-only client state |
+| subscribeState(listener) | () => void | Subscribe synchronously; return an unsubscribe function |
 | ready() | Promise<void> | Wait for runtime initialization |
 | formatVersion() | Promise<number> | Encryption format version (currently 1) |
 | libraryVersion() | Promise<string> | Library version |
@@ -167,7 +199,7 @@ All methods except `terminate()` return Promises. Binary inputs are `Uint8Array<
 | changePassphrase(current, replacement) | Promise<null> | Rewrap the master key and persist the change |
 | terminate() | void | Permanently shut down the client |
 
-The package also exports `ProtocolError`, `ResourceEncryptionError`, `ErrorCode` and the constants listed under Limits. TypeScript declarations expose `ResourceEncryptionClientOptions`, `ClientState`, `VaultStatus`, `ResourceType` and the `ErrorCode` union type.
+The package also exports `ProtocolError`, `ResourceEncryptionError`, `ErrorCode` and the constants listed under Limits. TypeScript declarations expose `ResourceEncryptionClientOptions`, `ClientState`, `ClientStateListener`, `VaultStatus`, `ResourceType` and the `ErrorCode` union type.
 
 ## Resource operations
 
@@ -290,7 +322,7 @@ The SDK does not protect against compromised browser code, XSS, malicious applic
 
 Use strong passphrases: stolen encrypted backups or vault records can be subjected to offline guessing. Local revision checks do not provide cryptographic rollback protection. Multi-device synchronization, shared vaults, master-key rotation and streaming encryption of large files are outside the current API.
 
-Version 0.1.0 is an initial release. The implementation has automated Rust, browser, Worker and SDK tests, but has not undergone an independent security audit. Evaluate the threat model and integration before using it for sensitive production data.
+Version 0.1.1 extends the initial release with runtime state subscriptions. The implementation has automated Rust, browser, Worker and SDK tests, but has not undergone an independent security audit. Evaluate the threat model and integration before using it for sensitive production data.
 
 ## License
 

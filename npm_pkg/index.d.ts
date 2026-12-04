@@ -24,6 +24,10 @@ export type ClientState =
   | "failed"
   | "terminated";
 
+export type ClientStateListener = (
+  state: ClientState
+) => void;
+
 export type VaultStatus =
   | "uninitialized"
   | "empty"
@@ -141,6 +145,24 @@ export class ResourceEncryptionClient {
   constructor(options: ResourceEncryptionClientOptions);
 
   readonly state: ClientState;
+
+  /**
+   * Subscribe to client runtime state changes.
+   *
+   * The current state is delivered synchronously upon subscription.
+   * Subsequent notifications are delivered after internal state transitions.
+   *
+   * Each subscription is independent. Terminal states are delivered
+   * once without retaining the subscription.
+   *
+   * Listeners must be synchronous. Synchronous listener exceptions
+   * do not affect the client runtime.
+   *
+   * Returns an idempotent unsubscribe function.
+   */
+  subscribeState(
+    listener: ClientStateListener
+  ): () => void;
 
   /**
    * Wait until the Worker and WASM runtime are ready.

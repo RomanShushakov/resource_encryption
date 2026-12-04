@@ -44,6 +44,8 @@ export class ResourceEncryptionClient {
 
   #state = "initializing";
 
+  #stateListeners = new Set();
+
   #nextRequestId = 1;
 
   #pending = new Map();
@@ -171,6 +173,102 @@ export class ResourceEncryptionClient {
   }
 
 
+  /**
+   * Subscribe to client runtime state changes.
+   *
+   * The current state is delivered immediately.
+   * Each subscription is registered independently.
+   *
+   * Terminal states are delivered once without
+   * retaining the subscription.
+   *
+   * Returns an idempotent unsubscribe function.
+   */
+  subscribeState(listener) {
+    if (typeof listener !== "function") {
+      throw new TypeError(
+        "Invalid client state listener"
+      );
+    }
+
+    const state = this.#state;
+
+    if (
+      state === "failed" ||
+      state === "terminated"
+    ) {
+      this.#invokeStateListener(listener, state);
+
+      return () => { };
+    }
+
+    const subscription = { listener };
+
+    this.#stateListeners.add(subscription);
+
+    this.#invokeStateListener(listener, state);
+
+    return () => {
+      this.#stateListeners.delete(subscription);
+    };
+  }
+
+
+  /**
+   * Deliver a runtime state notification without
+   * allowing listener exceptions to affect the client.
+   */
+  #invokeStateListener(listener, state) {
+    try {
+      listener(state);
+    } catch {
+      // Listener failures must not affect the runtime.
+    }
+  }
+
+
+  /**
+   * Notify active subscriptions of a state transition.
+   *
+   * Subscriptions created during notification receive
+   * the current state through subscribeState().
+   *
+   * Stop delivering obsolete notifications if a
+   * listener causes a reentrant state transition.
+   */
+  #notifyState() {
+    const state = this.#state;
+
+    const subscriptions = [
+      ...this.#stateListeners
+    ];
+
+    try {
+      for (const subscription of subscriptions) {
+        if (this.#state !== state) {
+          break;
+        }
+
+        if (!this.#stateListeners.has(subscription)) {
+          continue;
+        }
+
+        this.#invokeStateListener(
+          subscription.listener,
+          state
+        );
+      }
+    } finally {
+      if (
+        state === "failed" ||
+        state === "terminated"
+      ) {
+        this.#stateListeners.clear();
+      }
+    }
+  }
+
+
   async ready() {
     await this.#readyPromise;
 
@@ -188,8 +286,12 @@ export class ResourceEncryptionClient {
     }
   }
 
+
   /**
    * Release the worker and reject outstanding requests.
+   *
+   * Notify subscribers only after terminal state
+   * and internal shutdown cleanup are established.
    */
   #shutdown(error, state) {
     if (
@@ -216,6 +318,8 @@ export class ResourceEncryptionClient {
     }
 
     this.#pending.clear();
+
+    this.#notifyState();
   }
 
 
@@ -272,6 +376,8 @@ export class ResourceEncryptionClient {
         this.#state = "ready";
 
         this.#resolveReady();
+
+        this.#notifyState();
 
         return;
       }

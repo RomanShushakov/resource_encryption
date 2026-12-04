@@ -7,7 +7,7 @@ The browser runtime provides an asynchronous interface to the persistent Rust va
 | Module | Responsibility |
 | --- | --- |
 | `protocol.js` | Versioned messages, argument and result validation, limits and error codes |
-| `resource_encryption.client.js` | Public client, request correlation, admission control and Worker lifecycle |
+| `resource_encryption.client.js` | Public client, request correlation, admission control, Worker lifecycle and state subscriptions |
 | `resource_encryption.worker.js` | WASM initialization, persistent vault ownership and sequential execution |
 
 The client creates a dedicated module Worker using a URL relative to `import.meta.url`. The Worker owns one WASM `PersistentVault` and serializes all operations, including synchronous bindings. Expensive cryptographic operations execute outside the application main thread.
@@ -24,12 +24,27 @@ Optional `initializationTimeout` and `operationTimeout` default to 30000 and 600
 
 Client state (`initializing`, `ready`, `failed`, `terminated`) is independent of vault status (`uninitialized`, `empty`, `locked`, `unlocked`). `ready()` waits for WASM initialization and vault construction, not database opening. Call `initialize()` explicitly to open storage and inspect the persisted record. Initialization discards any previous unlocked state and loads an existing vault as locked, or reports an empty vault.
 
+## Client runtime state subscriptions
+
+The v0.1.1 client exposes `subscribeState(listener)` on the application main thread. The listener receives the current client state synchronously during registration, followed by subsequent runtime state transitions. No new Worker messages or vault operations are introduced.
+
+The client can transition from `initializing` to `ready`, `failed` or `terminated`, and from `ready` to `failed` or `terminated`. Both terminal states are permanent.
+
+- Each registration is independent, even when the same callback is registered multiple times.
+- The returned unsubscribe function removes only that registration and is idempotent. A non-function listener throws TypeError.
+- Terminal notifications are delivered after internal shutdown cleanup. Active registrations are cleared after terminal notification. Subscribing to an already terminal client delivers its current state once without retaining a registration.
+- During notification, removed registrations are skipped. New registrations receive the current state immediately. If a callback causes a reentrant state transition, delivery of the obsolete state stops.
+- Listeners must be synchronous. Synchronous callback exceptions are isolated; rejected promises from asynchronous listeners are not handled.
+
+Readiness notifications follow the internal ready transition. A callback can terminate the client during notification, so consumers must not assume readiness remains valid after an asynchronous boundary. Runtime notifications report only transitions detected by the client; they do not provide a heartbeat or guarantee detection of silent Worker failures. Vault status changes and recoverable operation errors do not themselves trigger runtime state notifications.
+
 ## Client API
 
-All methods except `terminate()` return Promises. The `state` property is read-only.
+All methods except `subscribeState()` and `terminate()` return Promises. The `state` property is read-only.
 
 | Method | Resolved result |
 | --- | --- |
+| subscribeState(listener) | Synchronous, idempotent unsubscribe function |
 | ready() | undefined |
 | formatVersion() | number |
 | libraryVersion() | string |
@@ -52,7 +67,7 @@ Resource types are `chat`, `note` and `file`. Resource IDs are canonical lowerca
 
 ## Protocol version 2
 
-The message protocol version (2), cryptographic format version (1), storage schema version (1) and library version (0.1.0) are independent.
+The message protocol version (2), cryptographic format version (1), storage schema version (1) and library version (0.1.1 for the current source version) are independent.
 
 The client sends a configuration event before any operation:
 
@@ -110,7 +125,7 @@ Shared and detached buffers are rejected. Partial views are copied by their visi
 
 The complete error vocabulary is defined in `protocol.js` and exposed through the package's `ErrorCode`. Recognized Rust runtime errors and protocol operation errors are recoverable at the communication layer, but may invalidate vault state. Unexpected runtime failures, WASM traps, invalid or duplicate pending request IDs, invalid responses and fatal events terminate the affected runtime. The Worker avoids freeing a vault while an asynchronous Rust borrow is active.
 
-The operation timer starts at submission after readiness and includes queue time. Terminal shutdown rejects outstanding requests and readiness waiters, clears timers and terminates the Worker. Repeated termination preserves the original terminal state. No automatic retries occur.
+The operation timer starts at submission after readiness and includes queue time. Terminal shutdown rejects outstanding requests and readiness waiters, clears timers and terminates the Worker. Repeated termination preserves the original terminal state. Terminal state notifications follow shutdown cleanup, not completion of consumer Promise rejection handlers. No automatic retries occur.
 
 ## Persistence and recovery
 

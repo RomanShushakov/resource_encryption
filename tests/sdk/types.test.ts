@@ -24,6 +24,7 @@ import {
 import type {
   ResourceEncryptionClientOptions,
   ClientState,
+  ClientStateListener,
   VaultStatus,
   ResourceType
 } from "../../npm_pkg/index.js";
@@ -128,6 +129,43 @@ async function verifyPublicApi(): Promise<void> {
 }
 
 
+// Public client lifecycle notifications.
+
+function verifyStateNotifications(): void {
+  const states: ClientState[] = [];
+
+  const listener: ClientStateListener = state => {
+    states.push(state);
+  };
+
+  const unsubscribe: () => void =
+    client.subscribeState(listener);
+
+  const unsubscribeInline: () => void =
+    client.subscribeState(state => {
+      const currentState: ClientState = state;
+
+      states.push(currentState);
+    });
+
+  const unsubscribed: void = unsubscribe();
+
+  unsubscribe();
+  unsubscribeInline();
+
+  const supportedStates: ClientState[] = [
+    "initializing",
+    "ready",
+    "failed",
+    "terminated"
+  ];
+
+  for (const state of supportedStates) {
+    listener(state);
+  }
+}
+
+
 // Public resource types.
 
 const resourceTypes: ResourceType[] = [
@@ -193,6 +231,31 @@ function verifyInvalidUsage(): void {
 
   // @ts-expect-error Unsupported client state.
   const invalidState: ClientState = "connected";
+
+  // @ts-expect-error State listener is required.
+  client.subscribeState();
+
+  // @ts-expect-error State listener must be a function.
+  client.subscribeState("listener");
+
+  // @ts-expect-error Null is not a valid listener.
+  client.subscribeState(null);
+
+  // @ts-expect-error Listener must accept a client state.
+  client.subscribeState((state: number) => { });
+
+  // @ts-expect-error Listener must accept all client states.
+  client.subscribeState((state: "ready") => { });
+
+  // @ts-expect-error Unsupported state passed to listener.
+  const invalidListener: ClientStateListener = (state: "connected") => { };
+
+  // @ts-expect-error Unsubscribe function accepts no arguments.
+  client.subscribeState(() => { })(true);
+
+  // @ts-expect-error Subscription does not return a promise.
+  const subscriptionPromise: Promise<void> =
+    client.subscribeState(() => { });
 
   // @ts-expect-error Unsupported vault status.
   const invalidStatus: VaultStatus = "ready";

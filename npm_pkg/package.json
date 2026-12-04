@@ -1,6 +1,6 @@
 {
   "name": "resource-encryption",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Browser-side resource encryption SDK powered by Rust and WebAssembly.",
   "license": "MIT",
   "type": "module",

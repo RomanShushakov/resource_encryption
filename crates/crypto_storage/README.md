@@ -2,7 +2,7 @@
 
 Persistent browser storage for encrypted resource vaults. This crate separates the validated persistence model from the IndexedDB implementation and depends on `crypto_core` for master envelope validation and secure identifier generation.
 
-This document describes the v0.1.0 implementation at commit `b2e5d2b`.
+This document describes the v0.1.1 storage crate, whose implementation is unchanged from v0.1.0 at commit `b2e5d2b`.
 
 ## Responsibilities and boundaries
 

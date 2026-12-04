@@ -2,7 +2,7 @@
 
 ## 1. Baseline and design principles
 
-This document describes SDK 0.1.0, based on release source commit b2e5d2b and subsequent documentation-only updates. Protocol version 2, cryptographic format version 1, IndexedDB database version 1 and record schema version 1 are independent contracts.
+This document describes SDK 0.1.1, extending the v0.1.0 architecture with client runtime lifecycle subscriptions. Protocol version 2, cryptographic format version 1, IndexedDB database version 1 and record schema version 1 are independent contracts.
 
 The design separates cryptography, persistence, lifecycle orchestration, browser execution and application integration. The SDK has no application authentication or server dependency. Its purpose is encrypted resource persistence, not confidential remote computation. See [security model](../SECURITY.md).
 
@@ -14,10 +14,10 @@ The design separates cryptography, persistence, lifecycle orchestration, browser
 | crypto_storage | VaultRecord, schema validation, IndexedDB connection and transaction management | crypto_core; browser APIs on WASM |
 | crypto_wasm | Vault, PersistentVault, WASM bindings | crypto_core; crypto_storage on WASM |
 | browser protocol | Message shapes, validation, stable codes and limits | JavaScript platform |
-| browser client | Worker instance, pending promises, admission and timeout handling | Protocol, module Worker API |
+| browser client | Worker instance, pending promises, admission, timeout handling and runtime state subscriptions | Protocol, module Worker API |
 | browser Worker | FIFO dispatcher, persistent WASM vault | Protocol, generated WASM bindings |
 | npm package | Public entry point and declarations | Packaged client, protocol and runtime assets |
-| Consuming application | User session, plaintext UI, encrypted resource storage | Public SDK |
+| Consuming application | User session, plaintext UI, encrypted resource storage, runtime observation and access invalidation | Public SDK |
 
 The Rust workspace uses edition 2024 and forbids unsafe code in its own crates. Native tests exercise the core, record validation and in-memory vault. Browser-specific storage and persistent runtime are compiled for wasm32-unknown-unknown. This restriction does not establish that dependencies contain no unsafe code.
 
@@ -94,11 +94,21 @@ Binary inputs use ordinary ArrayBuffer-backed Uint8Array values. The client rese
 
 Recoverable protocol and runtime errors use stable codes. Fatal errors, malformed responses, timeouts and termination invalidate the client and reject pending requests. A recoverable vault conflict can leave the client ready but the vault uninitialized. Applications must inspect both states and create a new client after terminal failure. Termination does not prove that a submitted transaction rolled back.
 
+### Client runtime lifecycle subscriptions
+
+The main-thread client owns the runtime state and its registered subscriptions. The initial state is initializing. Successful Worker readiness changes it to ready. Detected fatal failures transition initializing or ready to failed; explicit termination transitions either nonterminal state to terminated. Both terminal states are permanent for that client instance.
+
+subscribeState(listener) delivers the current state synchronously and returns an idempotent unsubscribe function. Each registration is independent, including repeated registration of the same callback. Subsequent notifications follow internal state transitions. Terminal shutdown completes Worker and pending-request cleanup before notification, and registered subscriptions are cleared after terminal delivery. A subscription made in a terminal state receives that state immediately without being registered.
+
+Notification dispatch uses a snapshot of registered subscriptions and checks whether each registration is still active. Subscriptions added during dispatch receive the current state through subscribeState. If a callback causes a reentrant state transition, dispatch stops delivering the obsolete state. Synchronous callback exceptions are isolated; listeners must be synchronous because rejected promises are not handled by this mechanism.
+
+Notifications are local main-thread callbacks, not new protocol messages. They do not report persistent vault status or guarantee detection of silent Worker failures. Vault status must be reconciled separately, particularly after storage conflicts and other recoverable failures.
+
 ## 8. Public SDK and distribution
 
-ResourceEncryptionClient is the public application-facing class. Its operations are grouped into readiness/termination, library information, vault status and identity, initialize/create/unlock/lock/close, encryptResource/decryptResource/updateResource, exportBackup/importBackup/changePassphrase. See [public API](../npm_pkg/README.md) for signatures and examples.
+ResourceEncryptionClient is the public application-facing class. Its operations are grouped into readiness/termination, runtime state subscriptions, library information, vault status and identity, initialize/create/unlock/lock/close, encryptResource/decryptResource/updateResource, exportBackup/importBackup/changePassphrase. See [public API](../npm_pkg/README.md) for signatures and examples.
 
-The package exposes the client, ResourceEncryptionError, ProtocolError, ErrorCode and seven public constants. Generated runtime assets include the protocol, client, Worker, WASM glue, binary and declarations. The build script copies browser modules, rewrites the development WASM import for packaged assets and generates bindings with the pinned CLI. No npm runtime dependencies are required. Generated artifacts are not tracked.
+The package exposes the client, ResourceEncryptionError, ProtocolError, ErrorCode and seven public constants. Generated runtime assets include the protocol, client, Worker, WASM glue, binary and declarations. The build script copies browser modules, rewrites the development WASM import for packaged assets and generates bindings with the pinned CLI. TypeScript declarations include ClientState and ClientStateListener; the latter is a type-only export. No npm runtime dependencies are required. Generated artifacts are not tracked.
 
 Limits include 16 MiB plaintext per resource, 4096-byte passphrase, 256 UTF-16 code units for account and database identifiers, and bounded serialized envelopes. Resource envelope capacity accounts for Base64 expansion plus authentication and metadata overhead. The SDK is not a streaming file encryption implementation.
 
@@ -112,19 +122,21 @@ On stale state or ambiguous persistence failure, reload the committed record and
 
 The application owns authentication, authorization, account selection, resource IDs, encrypted envelope persistence, resource revision control, UI plaintext and session lifecycle. It must not infer ownership solely from envelope metadata or local account scoping. It must preserve the independent expected resource ID when retrieving an envelope.
 
+Applications can subscribe to client runtime transitions to invalidate access when a client fails or terminates. They must manage subscription lifetime, reject obsolete client/session results, clear application-owned plaintext and independently verify vault status and authorization before consuming asynchronous results. Runtime notifications do not replace these checks.
+
 Open WebUI 0.13.5 development initialization with the published SDK was verified using Vite 5.4.21 and SvelteKit 2.70.3. Excluding resource-encryption from Vite dependency optimization preserves the Worker-relative asset path in development. Full lifecycle, reload/recovery and production bundling are pending. The synthetic test route is not a production feature.
 
 A proposed encrypted OWUI persistence path would store opaque resource envelopes on the server while retaining the encrypted master envelope locally. This is a proposed integration, not implemented SDK behavior. Remote inference requires plaintext context unless a separate confidential computation architecture is used. Before deployment, verify all temporary state, streaming, logs, caches, MCP calls, files, indexes and backups for unintended plaintext persistence.
 
 ## 11. Verification and limitations
 
-Previously reported regression results include 298 native Rust, 204 WASM-specific and 43 protocol tests, plus browser integration suites, 154 concurrency checks, 14 packaged SDK smoke checks and strict TypeScript compilation. See [verification](../tests/README.md) for commands, measurements and scope. No fresh regression was executed for this documentation update.
+The v0.1.1 development regression passed 298 native Rust, 204 WASM-specific and 43 protocol tests (545 total), all 11 source-level browser integration suites including 154 concurrency checks and 38 lifecycle notification tests, 22 packaged SDK smoke checks, strict TypeScript compilation with 32 negative cases, and seven runtime artifact comparisons. See [verification](../tests/README.md) for commands, measurements and scope. Final release archive reproducibility and installation verification are separate release preparation steps.
 
 The SDK does not implement sharing, master key rotation, automatic device synchronization, streaming encryption, malicious rollback prevention or confidential inference. Security assumptions and operational requirements are maintained in [SECURITY.md](../SECURITY.md).
 
 ## 12. Architecture diagrams
 
-The following diagrams describe the v0.1.0 implementation at source revision b2e5d2b. They are complementary views of the same architecture, not separate implementations.
+The following diagrams are complementary views of the same architecture, not separate implementations. The SDK component diagram has been updated for v0.1.1. The Rust structural and encryption data flow diagrams remain applicable from v0.1.0 because those implementations are unchanged.
 
 ### 12.1. SDK component architecture
 

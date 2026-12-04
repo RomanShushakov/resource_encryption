@@ -1,6 +1,6 @@
 # WASM Resource Encryption
 
-`crypto_wasm` is the runtime integration crate of resource-encryption 0.1.0. It combines the cryptographic core with account-scoped persistent vault storage and exposes browser bindings through wasm-bindgen 0.2.130. It builds as `cdylib` and `rlib`, forbids unsafe code in this crate, and has no dependency on Open WebUI or MLS.
+`crypto_wasm` is the runtime integration crate of resource-encryption 0.1.1. It combines the cryptographic core with account-scoped persistent vault storage and exposes browser bindings through wasm-bindgen 0.2.130. It builds as `cdylib` and `rlib`, forbids unsafe code in this crate, and has no dependency on Open WebUI or MLS.
 
 ## Modules and target boundaries
 
@@ -94,7 +94,7 @@ Initialize the generated module with its default async init function before cons
 | Function / method | Result | Requirement / effect |
 |---|---|---|
 | `format_version()` | number | Format version 1 |
-| `library_version()` | string | Crate version 0.1.0 |
+| `library_version()` | string | Crate version 0.1.1 |
 | `status()` | string | uninitialized, empty, locked, unlocked |
 | `vault_id()` | string or undefined | Configured vault UUID, if any |
 | `initialize()` | Promise<void> | Open and load persistent state |

@@ -2,7 +2,7 @@
 
 ## Scope and status
 
-Resource Encryption 0.1.0 is an experimental client-side encryption SDK. It has undergone functional regression testing, not an independent cryptographic or penetration-testing audit. Do not treat successful tests as certification for production or regulated workloads.
+Resource Encryption 0.1.1 is an experimental client-side encryption SDK. It has undergone functional regression testing, not an independent cryptographic or penetration-testing audit. Do not treat successful tests as certification for production or regulated workloads.
 
 ## Threat model
 
@@ -39,6 +39,14 @@ Passphrase changes preserve the master key and vault identity. Older backups rem
 
 Generation and revision checks are cooperative concurrency controls, not authenticated freshness proofs. Record verification before resource operations is not atomic with external changes or application persistence. Dropping a future, terminating a Worker or encountering a timeout does not guarantee rollback. Reload committed state before retrying ambiguous mutations.
 
+## Runtime lifecycle notifications
+
+The client exposes synchronous runtime state notifications through subscribeState(listener). The states initializing, ready, failed and terminated describe the client runtime, not the persistent vault. A ready client may have an uninitialized or locked vault. Notifications report transitions detected by the SDK; they do not guarantee detection of silent Worker failures or external storage changes.
+
+On failed or terminated, the client shuts down its Worker, rejects outstanding requests and removes registered subscriptions after terminal notification. Applications must invalidate resource access and discard application-owned plaintext on terminal transitions. A replacement client requires independent initialization and authorization. Recoverable vault errors can invalidate vault state without changing the client runtime state.
+
+Listeners must be synchronous. Synchronous listener exceptions are isolated from the SDK, so a failed application callback must not be relied on to enforce access restrictions. Revalidate session identity, vault status and application authorization before using asynchronous results; discard obsolete plaintext results and clear owned byte arrays where possible. Notifications are not an authentication, authorization or key revocation mechanism.
+
 ## Application integration requirements
 
 - Authenticate accounts and enforce resource ownership and authorization on the backend.
@@ -48,6 +56,7 @@ Generation and revision checks are cooperative concurrency controls, not authent
 - Explicitly assess plaintext inference, MCP calls, temporary chat state, streaming and remote processing. TLS protects transport, not data from the processing service.
 - Lock or terminate clients on appropriate session transitions; clear application plaintext and handle account changes explicitly.
 - Handle storage errors, conflicts and runtime termination without silently replacing a vault or overwriting resources.
+- Observe runtime transitions, invalidate obsolete access and unsubscribe when replacing or disposing of clients. Independently reconcile vault state after relevant operation failures.
 
 ## Known limitations and reporting
 
