@@ -12,7 +12,23 @@ npm install resource-encryption
 
 The SDK uses native ES modules and requires a modern browser with WebAssembly, module Workers, IndexedDB and secure random generation. Serve the application over HTTPS (localhost is suitable for development). TypeScript 5.9.3 is the verified compiler baseline. JavaScript consumers do not need TypeScript, Rust or wasm-bindgen.
 
-The package's Worker, JavaScript glue and WASM binary must be served as accessible assets with appropriate MIME types (including `application/wasm`). Bundler and SSR integration have not yet been verified for this release. Construct the client only in a browser context, not during server-side rendering. Importing the module alone does not start a Worker.
+The package's Worker, JavaScript glue and WASM binary must be served as accessible assets with appropriate MIME types (including `application/wasm`). Production bundling and SSR integration have not yet been verified for this release. Construct the client only in a browser context, not during server-side rendering. Importing the module alone does not start a Worker.
+
+## Vite and SvelteKit integration
+
+Instantiate `ResourceEncryptionClient` only in the browser, not during server-side rendering. The SDK uses a dedicated module Worker and a relative Worker URL resolved against `import.meta.url`.
+
+In Vite development mode, dependency prebundling can relocate the SDK module into the optimized dependency directory without preserving the relative Worker asset path. If this causes Worker initialization to fail, exclude the SDK from dependency optimization. Merge the following setting into the existing Vite configuration:
+
+```typescript
+optimizeDeps: {
+  exclude: ["resource-encryption"]
+}
+```
+
+Preserve existing exclusions and other configuration options. Restart the Vite development server with `--force` to regenerate its dependency cache, then refresh the browser.
+
+This workaround was verified with `resource-encryption@0.1.0` in Open WebUI v0.13.5 using Vite 5.4.21, SvelteKit 2.70.3 and Node.js 22.23.5. Client construction, Worker/WASM readiness, version queries and explicit initialization of an empty persistent vault succeeded. Full Open WebUI resource lifecycle integration and production build compatibility have not yet been verified. This is a development integration note, not a general bundler compatibility guarantee.
 
 ## Quick start
 

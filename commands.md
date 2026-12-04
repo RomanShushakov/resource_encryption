@@ -69,11 +69,11 @@ cargo test -p crypto_storage --locked
 cargo test -p crypto_storage --lib --target wasm32-unknown-unknown --locked
 ```
 
-Historical storage-phase results (reconcile counts during the later documentation review):
+Reported current regression baseline:
 
 - Native storage tests: 98 passed.
 - WASM storage tests: 147 passed (65 connection-related tests, 24 record codec tests, 17 transaction tests and 41 vault storage tests).
-- Full native workspace: 304 passed (128 core, 98 storage, 78 WASM runtime).
+- Full native workspace: 298 passed (128 core, 98 storage, 72 WASM runtime).
 
 The WASM command executes tests annotated with wasm_bindgen_test. The existing native test annotations are unchanged. A successful cargo check with --tests only verifies compilation, not execution.
 
@@ -86,27 +86,7 @@ Troubleshooting:
 
 ### Dedicated Worker verification
 
-For Window-mode testing, the configuration in crates/crypto_storage/src/lib.rs is:
-
-```rust
-#[cfg(all(test, target_arch = "wasm32", target_os = "unknown"))]
-wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
-```
-
-Temporarily replace run_in_browser with run_in_dedicated_worker in that macro. Run the same suite:
-
-```bash
-cargo fmt --all
-cargo test -p crypto_storage --lib --target wasm32-unknown-unknown --locked
-```
-
-Expected: 147 passed in the dedicated Worker configuration. Restore the original checked-in configuration after testing. To verify Window execution, use run_in_browser and repeat the command. Check the source diff before committing:
-
-```bash
-git diff -- crates/crypto_storage/src/lib.rs
-```
-
-Both configurations were verified with 143 tests on 2026-12-03. Repeat both with the current 147-test suite. The runner output does not explicitly identify the execution mode; verify the macro configuration for each run. Permanent automation of both modes is deferred to SDK testing.
+The checked-in configuration in both crypto_storage and crypto_wasm uses `run_in_dedicated_worker`. Run the full WASM suites without modifying the source. Window execution was previously verified with 143 storage tests; the current 147-test Window suite has not been independently rerun. If needed, temporarily change the storage macro to `run_in_browser`, run the suite, and restore the checked-in configuration. Verify the source diff before committing.
 
 ### Targeted connection regression
 
@@ -138,7 +118,7 @@ cargo test -p crypto_storage --lib --target wasm32-unknown-unknown --locked -- v
 
 Expected: 12 concurrent mutation tests, five generation tests and 41 vault storage integration tests respectively. Valid encrypted replacement envelopes are cached in test fixtures to reduce repeated Argon2id operations without weakening the production KDF parameters.
 
-If WebDriver execution times out, run targeted tests independently and then repeat the complete suite. Individual passing tests do not replace a successful combined regression. Set WASM_BINDGEN_TEST_TIMEOUT=120 before repeating the complete suite. A successful rerun with this setting was observed; the exact cause of the earlier runner termination was not established.
+If WebDriver execution times out, run targeted tests independently and then repeat the complete suite. Individual passing tests do not replace a successful combined regression. The current setup above uses WASM_BINDGEN_TEST_TIMEOUT=240; an earlier rerun used 120. A successful earlier rerun was observed; the exact cause of the earlier runner termination was not established.
 
 ### Targeted transaction integrity regression
 
@@ -177,7 +157,7 @@ wasm-bindgen --target web \
     target/wasm32-unknown-unknown/release/crypto_wasm.wasm
 ```
 
-The target directory is ignored. The generated module is a development artifact, not yet integrated into the Open WebUI build.
+The target directory is ignored. The generated module is a development artifact, separate from the published npm runtime used in the Open WebUI development PoC.
 
 ## JavaScript verification
 
@@ -238,7 +218,7 @@ npm exec --yes --package=typescript@5.9.3 -- tsc \
 python3 tests/serve.py
 ```
 
-Open http://127.0.0.1:8765/tests/sdk/ and run the 14 smoke checks. Stop the server with Ctrl+C. Actual bundler integration is verified separately in Open WebUI.
+Open http://127.0.0.1:8765/tests/sdk/ and run the 14 smoke checks. Stop the server with Ctrl+C. Initial Vite development-mode initialization was verified separately in Open WebUI; production bundling remains pending.
 
 ### Archive creation and inspection
 
@@ -277,7 +257,7 @@ npm view resource-encryption name version --registry=https://registry.npmjs.org/
 
 An E404 does not reserve the package name. Do not commit credentials. Before publication, confirm distribution rights, review licenses, verify the final archive, complete Git review and commit the intended source files.
 
-After explicit release approval, publish the verified archive (interactive authentication and 2FA may be required):
+Version 0.1.0 has already been published. The following is the historical initial release command, not a command to repeat. For a future release, update the version and archive path, verify the new archive and obtain explicit release approval (interactive authentication and 2FA may be required):
 
 ```bash
 npm publish ./target/npm/resource-encryption-0.1.0.tgz \
@@ -297,17 +277,12 @@ git diff --check
 git ls-files .
 ```
 
-After reviewing the files and completing regression verification, stage only the intended workspace changes:
+Stage only intended changes after reviewing them. For the documentation update, include the new Markdown files and SVGs only after they exist. Check staged changes (including newly added files):
 
 ```bash
-git add -- .gitignore README.md commands.md LICENSE THIRD_PARTY_LICENSES.txt npm_pkg scripts tests/sdk
 git diff --cached --stat
 git diff --cached --check
 git diff --cached
-git commit -m "prepare resource encryption npm sdk v0.1.0"
-git push
-git status
-git log -1 --oneline
 ```
 
-Verify the current branch and staged changes before committing. Do not stage generated artifacts, secrets or unrelated changes.
+Commit and push after review. Do not stage generated artifacts, secrets or unrelated changes. Documentation-only updates do not require republishing the immutable 0.1.0 package.

@@ -2,98 +2,128 @@
 
 ## Architecture
 
-`resource_encryption.client.js` exposes ResourceEncryptionClient. `protocol.js` defines version 1 messages, argument and result validation. `resource_encryption.worker.js` owns the WASM instance and one vault, imports generated bindings from ../target/browser/resource_encryption.js and dispatches an explicit operation allowlist. Synchronous worker operations execute sequentially.
+The browser runtime provides an asynchronous interface to the persistent Rust vault. It consists of three ES modules:
+
+| Module | Responsibility |
+| --- | --- |
+| `protocol.js` | Versioned messages, argument and result validation, limits and error codes |
+| `resource_encryption.client.js` | Public client, request correlation, admission control and Worker lifecycle |
+| `resource_encryption.worker.js` | WASM initialization, persistent vault ownership and sequential execution |
+
+The client creates a dedicated module Worker using a URL relative to `import.meta.url`. The Worker owns one WASM `PersistentVault` and serializes all operations, including synchronous bindings. Expensive cryptographic operations execute outside the application main thread.
+
+The development Worker imports generated bindings from `../target/browser/resource_encryption.js`. The npm assembly script copies the browser modules into `runtime/` and rewrites that import to `./wasm/resource_encryption.js`. The published package exposes its public API through `index.js` and `index.d.ts`, without requiring consumers to compile Rust.
+
+See the [WASM runtime](../crates/crypto_wasm/README.md), [storage crate](../crates/crypto_storage/README.md) and [npm consumer guide](../npm_pkg/README.md) for related contracts.
+
+## Configuration and lifecycle
+
+The constructor requires `accountId`. Optional `databaseName` defaults to `resource_encryption`. Both identifiers are nonblank, well-formed Unicode strings of at most 256 UTF-16 code units. The configuration is immutable for the lifetime of a Worker. Account identifiers scope local records; they do not authenticate users or authorize access.
+
+Optional `initializationTimeout` and `operationTimeout` default to 30000 and 60000 milliseconds respectively. Both must be finite positive numbers.
+
+Client state (`initializing`, `ready`, `failed`, `terminated`) is independent of vault status (`uninitialized`, `empty`, `locked`, `unlocked`). `ready()` waits for WASM initialization and vault construction, not database opening. Call `initialize()` explicitly to open storage and inspect the persisted record. Initialization discards any previous unlocked state and loads an existing vault as locked, or reports an empty vault.
 
 ## Client API
 
-All methods except terminate() and the state getter return Promises. The constructor accepts optional initializationTimeout (default 30000 ms) and operationTimeout (default 60000 ms), both finite positive numbers.
+All methods except `terminate()` return Promises. The `state` property is read-only.
 
 | Method | Resolved result |
-|---|---|
+| --- | --- |
 | ready() | undefined |
 | formatVersion() | number |
 | libraryVersion() | string |
-| status() | empty, locked or unlocked |
+| status() | uninitialized, empty, locked or unlocked |
 | vaultId() | UUID string or null |
-| create(passphrase) | Master envelope string |
-| load(envelope) | null |
+| initialize() | null |
+| create(passphrase) | null |
 | unlock(passphrase) | null |
 | lock() | null |
-| reset() | null |
-| exportEnvelope() | Master envelope string |
+| close() | null |
 | encryptResource(type, content) | Resource envelope string |
 | decryptResource(type, id, envelope) | Uint8Array |
 | updateResource(type, id, envelope, content) | Resource envelope string |
 | exportBackup() | Master envelope string |
 | importBackup(backup, passphrase) | null |
-| changePassphrase(current, replacement) | Master envelope string |
+| changePassphrase(current, replacement) | null |
 | terminate() | Synchronous, permanent shutdown |
 
-Vault preconditions and cryptographic semantics are described in [WASM bindings](../crates/crypto_wasm/README.md). Client state (initializing, ready, failed, terminated) is distinct from vault status.
+Resource types are `chat`, `note` and `file`. Resource IDs are canonical lowercase non-nil UUID strings. Binary inputs are ordinary ArrayBuffer-backed Uint8Array values. See the npm consumer guide for complete usage examples and TypeScript signatures.
 
-## Example
+## Protocol version 2
+
+The message protocol version (2), cryptographic format version (1), storage schema version (1) and library version (0.1.0) are independent.
+
+The client sends a configuration event before any operation:
 
 ```javascript
-import { ResourceEncryptionClient } from "./browser/resource_encryption.client.js";
-const client = new ResourceEncryptionClient();
-const pass = new TextEncoder().encode("synthetic-test-only");
-const content = new TextEncoder().encode("example chat");
-try {
-    await client.ready();
-    const master = await client.create(pass);
-    const envelope = await client.encryptResource("chat", content);
-    const id = JSON.parse(envelope).identity.resource_id;
-    const plaintext = await client.decryptResource("chat", id, envelope);
-    plaintext.fill(0);
-    // Preserve master and envelope in the application storage layer.
-    await client.lock();
-} finally {
-    pass.fill(0);
-    content.fill(0);
-    client.terminate();
+{
+  version: 2,
+  event: "configure",
+  accountId: "example-account",
+  databaseName: "resource_encryption"
 }
 ```
 
-## Protocol
+The Worker validates configuration, initializes WASM, constructs the persistent vault and emits a ready event. Duplicate configuration and requests before readiness are fatal.
 
-Requests: `{version, id, operation, args}`. IDs are positive safe integers. Successful responses: `{version, id, ok: true, result}`. Failed responses: `{version, id, ok: false, error: {code, message}}`. Lifecycle events: `{version, event: "ready"}` or `{version, event: "fatal", error: {code, message}}`.
+| Message | Fields |
+| --- | --- |
+| Request | `version, id, operation, args` |
+| Success | `version, id, ok: true, result` |
+| Error | `version, id, ok: false, error: {code, message}` |
+| Ready | `version, event: "ready"` |
+| Fatal | `version, event: "fatal", error: {code, message}` |
 
-Operation names use snake_case, matching the WASM methods. The client correlates responses with pending operations and validates successful result types and sizes. Void operations are normalized to null. Envelope shape checks do not authenticate ciphertext; Rust performs cryptographic validation. Unexpected IDs, invalid responses and fatal events shut down the client.
+Request IDs are positive safe integers. Operation names use snake_case. The explicit allowlist comprises `format_version`, `library_version`, `status`, `vault_id`, `initialize`, `create`, `unlock`, `lock`, `close`, `encrypt_resource`, `decrypt_resource`, `update_resource`, `export_backup`, `import_backup` and `change_passphrase`.
+
+The client validates arguments, snapshots binary inputs, waits for readiness, assigns an ID and submits a request. The Worker validates requests and admission limits, queues accepted operations and executes one at a time. The client correlates responses with its pending request map and validates successful results. Void operations are normalized to null. Envelope shape and length checks do not authenticate ciphertext; Rust performs cryptographic validation.
 
 ## Admission and binary ownership
 
 | Limit | Value |
-|---|---|
-| Outstanding requests per client | 32 |
-| Estimated outstanding input bytes per client | 64 MiB |
+| --- | --- |
+| Outstanding requests | 32 per client and independently per Worker |
+| Estimated outstanding input bytes | 64 MiB per client and independently per Worker |
 | Passphrase | 1-4096 bytes |
 | Plaintext | 0-16 MiB |
-| Master envelope | 16 KiB (JS string length check) |
-| Resource envelope | ceil((16 MiB + 16)/3)*4 + 16 KiB (JS string length check) |
+| Master envelope | 16 KiB (JavaScript string length check) |
+| Resource envelope | ceil((16 MiB + 16)/3)*4 + 16 KiB (JavaScript string length check) |
 
-Admission happens before binary copying, including before readiness. Strings count as two bytes per UTF-16 code unit; binary inputs count by byte length. Reservations are released in finally blocks after settlement or submission failure. The budget excludes WASM memory, returned envelopes and runtime overhead; it is not a process-wide memory cap.
+The client reserves admission capacity before copying binary inputs, including while waiting for readiness. Strings count as two bytes per UTF-16 code unit; binary inputs count by byte length. Reservations are released after settlement or submission failure. The Worker counts active and queued requests. These budgets exclude WASM memory, returned envelopes and runtime overhead; they are not total memory caps.
 
-Binary arguments must be Uint8Array backed by ordinary ArrayBuffer. Shared and detached inputs are rejected. Partial views are copied by their visible range. The client snapshots inputs synchronously before its first await and transfers only dedicated copies. Caller-owned buffers are preserved. The worker clears received binary inputs on normal cleanup paths and transfers decrypted output buffers back to the caller. Caller cleanup remains necessary; termination and garbage collection do not guarantee zeroization.
+Shared and detached buffers are rejected. Partial views are copied by their visible range. The client snapshots inputs synchronously before its first await and transfers dedicated copies, preserving caller-owned buffers. The Worker requires full, non-shared backing buffers, clears received binary inputs on normal cleanup paths and transfers decrypted output buffers back to the caller. Caller cleanup remains necessary. Neither termination nor garbage collection guarantees secure erasure.
 
-## Errors and lifecycle
+## Errors and termination
+
+`ProtocolError` represents validation or protocol errors. `ResourceEncryptionError` represents errors returned by the client or Worker. Inspect the stable `code` property rather than matching message text. Invalid constructor timeouts throw RangeError. Input validation precedes terminal-state checking.
 
 | Code | Meaning |
-|---|---|
+| --- | --- |
 | INVALID_REQUEST / INVALID_ARGUMENTS | Malformed request or invalid input |
 | UNSUPPORTED_VERSION / UNKNOWN_OPERATION | Unsupported protocol or operation |
 | RESOURCE_LIMIT_EXCEEDED | Admission limit reached |
-| OPERATION_FAILED | Worker operation rejected; client normally remains usable |
 | INITIALIZATION_FAILED | Initialization failure or timeout |
-| INVALID_RESPONSE | Invalid worker response; terminal failure |
+| INVALID_RESPONSE | Invalid Worker response; terminal failure |
 | WORKER_FAILED | Worker failure, submission failure or operation timeout |
 | WORKER_TERMINATED | Explicit client termination |
 
-Errors may be ProtocolError or ResourceEncryptionError; inspect code rather than relying on message text. Invalid constructor timeouts throw RangeError. Input validation precedes terminal-state checking, so invalid inputs may be rejected before the terminal error is returned.
+The complete error vocabulary is defined in `protocol.js` and exposed through the package's `ErrorCode`. Recognized Rust runtime errors and protocol operation errors are recoverable at the communication layer, but may invalidate vault state. Unexpected runtime failures, WASM traps, invalid or duplicate pending request IDs, invalid responses and fatal events terminate the affected runtime. The Worker avoids freeing a vault while an asynchronous Rust borrow is active.
 
-The operation timer starts at submission after readiness and includes worker queue time. Terminal shutdown rejects outstanding requests and readiness waiters, clears timers and terminates the worker. Repeated termination preserves the original terminal state. No automatic retries occur. Ordinary operation errors are recoverable; unexpected ordinary JavaScript errors may also be classified as recoverable by the current worker. Error sanitization and tighter failure classification remain future hardening tasks.
+The operation timer starts at submission after readiness and includes queue time. Terminal shutdown rejects outstanding requests and readiness waiters, clears timers and terminates the Worker. Repeated termination preserves the original terminal state. No automatic retries occur.
 
-## Recreation and persistence contract
+## Persistence and recovery
 
-Create a new client after termination or failure. Load the last preserved master envelope, unlock with the passphrase and decrypt preserved resource envelopes. Persist returned envelopes explicitly; the runtime does not write IndexedDB or server storage. Preserve the previous committed revision until replacement succeeds. Interrupted updates can be resubmitted explicitly after recovery. Passphrase changes require preserving the replacement master envelope; old backups are not revoked.
+IndexedDB stores the encrypted master envelope and record metadata, scoped by account and database. Creation, backup restoration and passphrase changes persist the master envelope automatically. Resource envelopes are returned to the application, which must persist them separately with their expected resource type and ID. The SDK does not implement application resource transactions or revision ordering.
 
-A worker isolates execution from the main thread, not from malicious same-origin code. Transactional IndexedDB persistence is implemented independently in crypto_storage. Integration with the vault runtime, multi-tab coordination, production artifact packaging and Open WebUI integration are pending. See [verification](../tests/README.md).
+`lock()` drops the unlocked master key. `close()` discards the local vault configuration and closes storage without deleting the record. After close, initialize again before using the vault. After termination or failure, create a new client with the same configuration, await readiness, initialize and unlock the persisted vault.
+
+Concurrent record changes can invalidate stale state. Reinitialize and inspect status before retrying. Timeout or termination does not guarantee rollback of a submitted IndexedDB transaction. Backup restoration requires an empty vault. Old backups remain usable after passphrase changes; the master key is not rotated.
+
+## Integration and security boundaries
+
+The package requires browser support for module Workers, WebAssembly and IndexedDB. Instantiate the client in a browser context, not during server-side rendering. Vite development dependency optimization can relocate the SDK module and break its relative Worker URL; see the npm consumer guide for the verified Open WebUI workaround.
+
+Worker isolation is an execution boundary, not a security boundary against malicious same-origin code. The application remains responsible for authorization, plaintext handling, resource persistence and transport security. The SDK does not guarantee rollback protection, secure erasure of every memory copy, immediate cross-context key revocation or protection from compromised browser code.
+
+See [verification](../tests/README.md) for the test suites. The initial Open WebUI development-mode runtime initialization has been verified; full application lifecycle integration and production bundling remain pending.
