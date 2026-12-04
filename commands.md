@@ -1,6 +1,6 @@
 # Build and Verification Commands
 
-Run from the independent workspace root (`crypto/resource_encryption` within the Open WebUI repository).
+Run from the standalone `resource_encryption` repository root.
 
 ## Toolchain
 
@@ -10,6 +10,7 @@ cargo --version
 wasm-bindgen --version
 command -v wasm-bindgen-test-runner
 node --version
+npm --version
 python3 --version
 ```
 
@@ -43,7 +44,7 @@ Verified versions: Firefox 161.0.1 and GeckoDriver 0.37.1. The Snap provides the
 ```bash
 export GECKODRIVER=/snap/bin/firefox.geckodriver
 export MOZ_HEADLESS=1
-export WASM_BINDGEN_TEST_TIMEOUT=120
+export WASM_BINDGEN_TEST_TIMEOUT=240
 ```
 
 Keep machine-specific driver paths outside the repository configuration. Other platforms require a compatible browser and WebDriver installation.
@@ -68,7 +69,7 @@ cargo test -p crypto_storage --locked
 cargo test -p crypto_storage --lib --target wasm32-unknown-unknown --locked
 ```
 
-Expected results for the current test inventory:
+Historical storage-phase results (reconcile counts during the later documentation review):
 
 - Native storage tests: 98 passed.
 - WASM storage tests: 147 passed (65 connection-related tests, 24 record codec tests, 17 transaction tests and 41 vault storage tests).
@@ -85,7 +86,7 @@ Troubleshooting:
 
 ### Dedicated Worker verification
 
-The default test configuration in crates/crypto_storage/src/lib.rs should remain:
+For Window-mode testing, the configuration in crates/crypto_storage/src/lib.rs is:
 
 ```rust
 #[cfg(all(test, target_arch = "wasm32", target_os = "unknown"))]
@@ -99,7 +100,7 @@ cargo fmt --all
 cargo test -p crypto_storage --lib --target wasm32-unknown-unknown --locked
 ```
 
-Expected: 147 passed in the dedicated Worker configuration. Restore run_in_browser, run cargo fmt --all and repeat the command to verify Window execution. Check the source diff before committing:
+Expected: 147 passed in the dedicated Worker configuration. Restore the original checked-in configuration after testing. To verify Window execution, use run_in_browser and repeat the command. Check the source diff before committing:
 
 ```bash
 git diff -- crates/crypto_storage/src/lib.rs
@@ -160,6 +161,12 @@ cargo test -p crypto_storage --lib --target wasm32-unknown-unknown --locked -- v
 
 Expected: two unsupported-schema tests, one external upgrade test and one different-vault replacement test.
 
+## WASM vault runtime tests
+
+```bash
+cargo test -p crypto_wasm --lib --target wasm32-unknown-unknown --locked
+```
+
 ## Generate browser bindings
 
 ```bash
@@ -198,10 +205,88 @@ Open the following URLs and run each suite with the tab visible. The server bind
 - http://localhost:8765/tests/worker/responsiveness.html
 - http://localhost:8765/tests/worker/termination.html
 - http://localhost:8765/tests/worker/recovery.html
+- http://localhost:8765/tests/worker/concurrency.html
 
 Clear the browser cache or use a hard reload if modified JavaScript appears stale.
 
 Stop the server with Ctrl+C. See [test coverage](tests/README.md) for expected results.
+
+## npm package assembly
+
+Use the matching wasm-bindgen CLI (0.2.130), Node.js, npm, Python 3 and Bash. The assembly script targets Linux and uses the locked Cargo dependencies. The runtime is generated; do not edit files in `npm_pkg/runtime/` directly.
+
+```bash
+wasm-bindgen --version
+chmod +x scripts/build_npm_package.sh
+bash -n scripts/build_npm_package.sh
+python3 scripts/generate_third_party_licenses.py
+cp LICENSE npm_pkg/LICENSE
+cmp LICENSE npm_pkg/LICENSE
+cmp THIRD_PARTY_LICENSES.txt npm_pkg/THIRD_PARTY_LICENSES.txt
+./scripts/build_npm_package.sh
+```
+
+The generator collects top-level notices for the target-filtered Cargo inventory, including build and development dependencies. Review additional toolchain and embedded notices as applicable. It is not a complete license audit. The package metadata must explicitly include `THIRD_PARTY_LICENSES.txt` in `files`.
+
+### SDK verification
+
+```bash
+npm exec --yes --package=typescript@5.9.3 -- tsc \
+    --noEmit --strict --target ES2022 --module ESNext \
+    --moduleResolution Bundler --lib ES2022,DOM \
+    tests/sdk/types.test.ts
+python3 tests/serve.py
+```
+
+Open http://127.0.0.1:8765/tests/sdk/ and run the 14 smoke checks. Stop the server with Ctrl+C. Actual bundler integration is verified separately in Open WebUI.
+
+### Archive creation and inspection
+
+```bash
+mkdir -p target/npm
+(cd npm_pkg && npm pack --dry-run)
+(cd npm_pkg && npm pack --pack-destination ../target/npm)
+tar -tzf target/npm/resource-encryption-0.1.0.tgz
+sha256sum target/npm/resource-encryption-0.1.0.tgz
+```
+
+The initial documented package is expected to contain 13 files: seven generated runtime files, two public entry files, package.json, README.md, LICENSE and THIRD_PARTY_LICENSES.txt. The dry run does not create an archive. Regenerate the archive after any change to package contents.
+
+### Repeated assembly verification
+
+```bash
+mkdir -p target/npm/reproducibility
+cp target/npm/resource-encryption-0.1.0.tgz target/npm/reproducibility/original.tgz
+find npm_pkg/runtime -type f -print0 | sort -z | xargs -0 sha256sum \
+    > target/npm/reproducibility/runtime_before.sha256
+./scripts/build_npm_package.sh
+sha256sum --check target/npm/reproducibility/runtime_before.sha256
+(cd npm_pkg && npm pack --pack-destination ../target/npm)
+cmp target/npm/reproducibility/original.tgz target/npm/resource-encryption-0.1.0.tgz
+```
+
+This checks repeatability with unchanged package inputs and the same compiled artifact and toolchain. It is not a clean-machine reproducible compilation test.
+
+### npm authentication and release
+
+```bash
+npm login --registry=https://registry.npmjs.org/
+npm whoami --registry=https://registry.npmjs.org/
+npm view resource-encryption name version --registry=https://registry.npmjs.org/
+```
+
+An E404 does not reserve the package name. Do not commit credentials. Before publication, confirm distribution rights, review licenses, verify the final archive, complete Git review and commit the intended source files.
+
+After explicit release approval, publish the verified archive (interactive authentication and 2FA may be required):
+
+```bash
+npm publish ./target/npm/resource-encryption-0.1.0.tgz \
+    --access public --registry=https://registry.npmjs.org/
+npm view resource-encryption@0.1.0 version dist.integrity \
+    --registry=https://registry.npmjs.org/
+```
+
+Tag the corresponding release commit after successful publication. Future fixes require a new version; deprecate defective versions when appropriate rather than routinely unpublishing them.
 
 ## Final Git review
 
@@ -215,11 +300,11 @@ git ls-files .
 After reviewing the files and completing regression verification, stage only the intended workspace changes:
 
 ```bash
-git add -- .
+git add -- .gitignore README.md commands.md LICENSE THIRD_PARTY_LICENSES.txt npm_pkg scripts tests/sdk
 git diff --cached --stat
 git diff --cached --check
 git diff --cached
-git commit -m "complete rust vault storage implementation"
+git commit -m "prepare resource encryption npm sdk v0.1.0"
 git push
 git status
 git log -1 --oneline

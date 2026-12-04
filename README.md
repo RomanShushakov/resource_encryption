@@ -2,7 +2,7 @@
 
 ## Overview
 
-An independent Rust-based cryptographic foundation for client-side encrypted resource persistence in Open WebUI.
+An independent browser-side resource encryption SDK powered by Rust and WebAssembly. Open WebUI is the initial integration target.
 
 The objective is to allow users to encrypt resources before sending them to server-side persistence layers, while retaining control over their encryption keys.
 
@@ -20,6 +20,10 @@ resource_encryption/
     rust-toolchain.toml
     README.md
     commands.md
+    LICENSE
+    THIRD_PARTY_LICENSES.txt
+    npm_pkg/                # Public SDK and generated distribution runtime
+    scripts/                # Package assembly and license generation
     crates/
         crypto_core/        # Cryptographic primitives and envelopes
         crypto_storage/     # Vault records and IndexedDB persistence
@@ -76,11 +80,11 @@ The IndexedDB module currently includes:
 | vault_storage | Persistent vault CRUD and connection lifecycle interface |
 | connection_tests, transaction_tests, vault_storage_tests | IndexedDB integration tests (test-only modules) |
 
-The browser-specific module supports factory discovery in windows and Web Workers. Lifecycle unit tests and actual IndexedDB integration tests have passed in headless Firefox in both Window and dedicated Worker configurations. Transactional vault record persistence is implemented and verified in both execution configurations. Integration with the WASM vault runtime remains pending.
+The browser-specific module supports factory discovery in windows and Web Workers. Lifecycle unit tests and actual IndexedDB integration tests have passed in headless Firefox in both Window and dedicated Worker configurations. Transactional vault record persistence is implemented and verified in both execution configurations. The storage layer is integrated into the persistent WASM vault runtime.
 
 ### crypto_wasm
 
-Owns the in-memory vault state and exposes the synchronous browser-compatible WASM API. See [WASM bindings](crates/crypto_wasm/README.md).
+Owns the in-memory vault state and persistent vault lifecycle, exposing an asynchronous browser-compatible API. See [WASM bindings](crates/crypto_wasm/README.md).
 
 ### browser
 
@@ -199,7 +203,7 @@ Contains the information required to restore an encryption vault:
 
 The envelope does not contain the plaintext master key or user passphrase.
 
-The intended storage location is client-side browser storage. The same envelope can be exported as an encrypted backup.
+The SDK persists this envelope in client-side IndexedDB storage. The same envelope can be exported as an encrypted backup.
 
 ### ResourceEnvelope
 
@@ -213,7 +217,7 @@ Contains the information required to restore an encrypted resource:
 - Encrypted resource content.
 - Associated encryption nonces.
 
-The intended storage location is server-side persistence.
+The application owns resource envelope persistence, typically in server-side storage.
 
 The server does not require access to the plaintext master key or resource key to store the envelope.
 
@@ -276,31 +280,26 @@ A master key backup does not contain encrypted resource content. Resource envelo
 ## Client-Side Architecture
 
 ```text
-Application (future Open WebUI integration)
-    |
+Application
     +-- ResourceEncryptionClient
     |       +-- Versioned worker protocol
     |               +-- Dedicated Web Worker
-    |                       +-- crypto_wasm (vault state)
+    |                       +-- crypto_wasm (persistent vault)
     |                               +-- crypto_core
-    |
-    +-- Backend API (planned: encrypted resource envelopes)
-
-Independent persistence layer (verified separately)
-    crypto_storage
-        +-- crypto_core
-        +-- IndexedDB (WASM browser APIs)
+    |                               +-- crypto_storage
+    |                                       +-- IndexedDB
+    +-- Application persistence (encrypted resource envelopes)
 ```
 
-The worker owns the WASM instance and unlocked vault. The application currently owns and preserves encrypted envelopes. A new worker starts empty and can load a preserved master envelope and unlock it with the passphrase. Automatic retries and integrated persistent vault lifecycle are not implemented.
+The Worker owns the WASM instance and unlocked vault. The SDK persists encrypted master envelopes in IndexedDB. A new client initializes its account-specific vault and unlocks it using the passphrase. The application stores resource envelopes separately.
 
-The asynchronous client validates requests and responses, bounds outstanding inputs, transfers dedicated binary copies and terminates on fatal failures. The worker executes operations sequentially. Browser execution and recovery have been tested independently of Open WebUI.
+The asynchronous client validates requests and responses, bounds outstanding inputs, transfers dedicated binary copies and terminates on fatal failures. The Worker executes operations sequentially. Persistent recovery, backup restoration, passphrase changes and concurrent client access have been tested independently of Open WebUI.
 
-The future backend must enforce authenticated resource ownership.
+The future backend must enforce authenticated resource ownership. Account identifiers in local storage are not an authentication mechanism.
 
 ### Rust storage architecture
 
-The planned integration adds a dependency from crypto_wasm to crypto_storage; both crates use crypto_core. The storage crate currently provides independently verified transactional IndexedDB persistence. Phase 3B will connect it to the vault runtime and address reload recovery and multi-tab coordination.
+The crypto_wasm crate integrates crypto_storage and crypto_core. The storage crate provides transactional IndexedDB persistence, including generation and revision checks. Persistent vault operations verify the current stored record and invalidate stale state on conflicts. These checks do not provide atomic revocation across execution contexts or cryptographic rollback protection.
 
 The connection manager owns a validated database connection and exposes Closed, Opening and Open states. Concurrent opening callers share one background operation and receive independent completion results. Dropping an individual caller does not cancel the shared opening. Opening identities prevent obsolete results from modifying newer connection states.
 
@@ -315,7 +314,7 @@ Known connection limitations:
 - Permanently blocked browser requests can retain pending request listeners until terminal completion or execution-context destruction.
 - Exceptional failures during opening-event listener registration are not exhaustively covered.
 - Unexpected browser closure was verified using a synthetic close event, not an induced browser storage failure.
-- Dedicated Worker tests exercise the Rust storage layer, not integration with the existing application worker protocol.
+- Dedicated Worker storage tests exercise the Rust storage layer; separate SDK suites cover integration with the application Worker protocol.
 
 ### Transactional vault persistence
 
@@ -351,9 +350,9 @@ Concurrency and generation tests use independent IndexedDB connections. Concurre
 
 Generation checks prevent the ABA scenario in which a deleted vault is recreated with the same vault_id and revision. The generation identifier distinguishes local installations; it is not cryptographic rollback protection. Repeated creation tests check observed generation uniqueness, not mathematical uniqueness.
 
-Concurrency tests reuse valid encrypted envelope fixtures generated with the default KDF parameters to reduce repeated Argon2id work. The retry test verifies storage-level conflict recovery using a valid replacement envelope; cryptographic recovery from the winning envelope remains part of Phase 3B.
+Concurrency tests reuse valid encrypted envelope fixtures generated with the default KDF parameters to reduce repeated Argon2id work. The retry test verifies storage-level conflict recovery using a valid replacement envelope; end-to-end cryptographic recovery is covered separately by persistent vault tests.
 
-Tests exercise multiple connections within one execution context, separately in Window and dedicated Worker configurations. Simultaneous access across distinct tabs or workers is not yet verified. Storage recreation from a valid record is not end-to-end cryptographic backup restoration.
+Tests exercise multiple connections within one execution context, separately in Window and dedicated Worker configurations. Separate SDK concurrency tests cover independent Workers; cross-tab behavior is not established by the storage-only tests. Storage recreation from a valid record is not end-to-end cryptographic backup restoration.
 
 ### Transaction integrity and failure recovery
 
@@ -373,7 +372,7 @@ Integration tests exercise invalid persisted records, rollback, object ownership
 
 Corrupted-record tests use valid encrypted envelope fixtures and raw IndexedDB writes to inject invalid records. Raw record comparisons cover JSON-compatible fixtures. Rollback and ownership tests use lightweight raw records to exercise actual browser transaction semantics independently of cryptographic operations. No automatic repair or deletion of corrupted records is implemented. Structural envelope validation is not cryptographic authentication.
 
-Failure recovery is covered by existing tests for rejected mutations, transaction failures, connection reopening, caller cancellation and subsequent valid operations. Physical storage failures, browser crashes and simultaneous access across distinct execution contexts are not explicitly verified.
+Failure recovery is covered by existing tests for rejected mutations, transaction failures, connection reopening, caller cancellation and subsequent valid operations. Physical storage failures and browser crashes are not explicitly verified by these storage tests.
 
 The storage suite also verifies rejection of unsupported database versions and incompatible object store schemas, external version upgrade invalidation, and stale mutation rejection after replacement with a different cryptographic vault identity.
 
@@ -402,67 +401,51 @@ This implementation is an experimental cryptographic foundation and has not unde
 
 The independent workspace uses Rust 1.100.1, edition 2024, wasm32-unknown-unknown and wasm-bindgen 0.2.130. The WASM test runner is configured in .cargo/config.toml. The storage crate uses wasm-bindgen-test 0.3.80 as a WASM-specific development dependency. Native tests use the standard Rust test harness; WASM lifecycle, record codec and transactional persistence tests run in headless Firefox without an npm testing framework. Generated browser bindings are not committed. See [commands](commands.md) for reproducible builds and [verification](tests/README.md) for test coverage and measurements.
 
+## npm SDK Distribution
+
+The package `resource-encryption` version 0.1.0 is prepared for initial publication. It contains an ES module entry point, TypeScript declarations, JavaScript client and Worker, generated WASM bindings and the compiled WASM binary. Consumers do not need a Rust toolchain or npm runtime dependencies.
+
+The manually maintained package interface and consumer documentation live in `npm_pkg/`. The `npm_pkg/runtime/` directory is generated from the Rust and browser sources and is ignored by Git. Release archives are stored in `target/npm/`.
+
+```bash
+python3 scripts/generate_third_party_licenses.py
+cp LICENSE npm_pkg/LICENSE
+./scripts/build_npm_package.sh
+mkdir -p target/npm
+(cd npm_pkg && npm pack --pack-destination ../target/npm)
+```
+
+See [package documentation](npm_pkg/README.md) for the public API and [commands](commands.md) for verification and publication instructions. The project uses MIT licensing; third-party notices are maintained separately. Publication requires confirmation of distribution rights and applicable third-party obligations.
+
 ## Verification Status
 
-Latest reported local verification as of 2026-12-03:
+The persistent vault lifecycle and browser SDK have completed native, WASM and browser regression testing. The distribution-specific verification on 2026-12-04 includes:
 
-| Test group | Passed | Verification |
-|---|---:|---|
-| crypto_core | 128 | Native, Phase 3A.7 |
-| crypto_storage | 98 | Native, Phase 3A.7 |
-| crypto_wasm | 78 | Native, Phase 3A.7 |
-| crypto_storage WASM | 147 | Latest compatibility run, 20.39 s |
-| crypto_storage WASM | 143 | Dedicated Worker, Phase 3A.7 |
-| Worker protocol | 34 | Phase 2 |
+| Test | Result |
+|---|---|
+| Public SDK exports | 11 verified |
+| TypeScript consumer checks | Passed with TypeScript 5.9.3 |
+| Standalone SDK browser smoke tests | 14/14 passed (601.93 ms) |
+| Runtime file checksums | 7/7 identical after repeated assembly |
+| npm archive comparison | Byte-identical before documentation and license additions |
+| Third-party crate notice generation | 66 packages |
 
-The current Rust test inventory contains 451 distinct cases: 304 native and 147 WASM. The latest WASM run includes 65 connection-related tests, 24 record codec tests, 17 transaction tests and 41 vault storage integration tests. All 147 passed without failures or ignored tests. Formatting, strict WASM Clippy and Git diff checks passed before cleanup. The final post-cleanup regression, including both WASM execution modes, native tests, release build and browser runtime suites, remains pending.
+Repeated assembly was verified with the same compiled Rust artifact and toolchain, not independent clean-machine builds. The final documented archive must be regenerated and checked before publication. Independent bundler compatibility is deferred to the actual Open WebUI integration PoC.
 
-Verified storage test environment: Ubuntu 24.04.5 LTS (x86_64), Firefox 161.0.1, GeckoDriver 0.37.1 and wasm-bindgen-test-runner 0.2.130. Set WASM_BINDGEN_TEST_TIMEOUT=120 for the complete suite. The runner does not explicitly identify Window versus Worker mode; verify the test configuration for each run.
-
-Direct WASM and eight worker browser suites passed at Phase 2. See [verification](tests/README.md) for coverage and performance observations. These are development results, not an independent security audit. Worker isolation is not a security boundary against malicious same-origin JavaScript. Abrupt termination does not guarantee memory erasure. Admission limits are not total memory limits.
+See [verification](tests/README.md) for earlier development results and [commands](commands.md) for test execution. Detailed test inventory reconciliation and architecture documentation are deferred until after the integration PoC.
 
 ## Development Roadmap
 
 | Phase | Scope | Status |
 |---|---|---|
-| 1 | Independent cryptographic core | Implemented and committed |
-| 2 | WASM bindings and worker runtime | Implemented, tested and committed |
-| 3 | Rust IndexedDB vault persistence and browser SDK | In progress; native model, IndexedDB connection management, transactional CRUD, concurrency and transaction integrity verified; final storage regression pending |
-| 4 | Open WebUI API compatibility investigation | Planned |
-| 5 | Open WebUI key management interface | Planned |
-| 6 | Encrypted chat persistence, ownership API and inference integration | Planned |
-| 7 | Encrypted Notes and files | Planned |
-| 8 | Security and integration verification | Planned |
-
-### Phase 3 implementation roadmap
-
-| Step | Scope | Status |
-|---|---|---|
-| 3A.1-3A.3 | Rust storage crate, schema and record model | Verified and committed |
-| 3A.4.1-3A.4.4.3 | IndexedDB opening infrastructure and basic connection lifecycle | Verified and committed |
-| WASM testing infrastructure | Cargo runner and browser lifecycle tests | Verified and committed |
-| 3A.4.4.4 | Concurrent opening deduplication | Verified |
-| 3A.4.5 | Cancellation, blocked requests and external invalidation | Verified within planned scope |
-| 3A.4.6 | IndexedDB browser and dedicated Worker integration tests | Verified |
-| 3A.5.1 | Rust-to-IndexedDB record conversion | Verified |
-| 3A.5.2 | Transaction execution and completion | Verified |
-| 3A.5.3 | Read and create | Verified |
-| 3A.5.4 | Update and remove | Verified |
-| 3A.5.5 | Caller cancellation and final CRUD regression | Verified |
-| 3A.6.1 | Concurrent creation protection | Verified |
-| 3A.6.2 | Concurrent update protection | Verified |
-| 3A.6.3 | Concurrent update and removal | Verified |
-| 3A.6.4 | Generation protection and ABA scenarios | Verified |
-| 3A.6.5 | Final native, Window and dedicated Worker regression | Verified |
-| 3A.7.1 | Corrupted and unsupported persisted records | Verified |
-| 3A.7.2 | Atomic transaction rollback | Verified |
-| 3A.7.3 | Input ownership and transaction isolation | Verified |
-| 3A.7.4 | Failure recovery and final native, Window and dedicated Worker regression | Verified |
-| 3A.8 | Storage compatibility and final regression | Compatibility verified; final regression pending |
-| 3B | Persistent vault lifecycle | Pending |
-| 3C | Compact browser SDK distribution as an npm package without runtime npm dependencies | Pending |
-| Phase 3 final | Regression and architecture documentation (architecture.md and editable SVG diagrams) | Pending |
-
-Phase 3C will package the compiled WASM, generated bindings, minimal JavaScript adapters and TypeScript declarations. The consumer must not require a Rust toolchain or external npm runtime dependencies. Verify npm pack, installation in a clean consumer, WASM and Worker asset resolution, and production build compatibility. Packaging is planned, not yet implemented.
+| 1 | Independent cryptographic core | Implemented and tested |
+| 2 | WASM bindings and Worker runtime | Implemented and tested |
+| 3A | Rust IndexedDB vault persistence | Implemented and tested |
+| 3B | Persistent vault lifecycle | Implemented and tested |
+| 3C | Browser SDK and npm assembly | Implemented and tested |
+| 3D | Package documentation, licensing and initial publication | Release preparation |
+| 4 | Personal laptop Open WebUI integration PoC | Planned |
+| 4 follow-up | Development documentation, architecture.md and editable SVG diagrams | Planned after PoC |
+| 5 | Work laptop integration and incremental SDK improvements | Planned |
 
 Before inference integration, verify temporary chat handling, plaintext response buffers, logs, caches, files and other persistence paths. Remote inference still requires plaintext unless a separate confidential inference architecture is introduced.

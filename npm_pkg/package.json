@@ -1,0 +1,31 @@
+{
+  "name": "resource-encryption",
+  "version": "0.1.0",
+  "description": "Browser-side resource encryption SDK powered by Rust and WebAssembly.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "THIRD_PARTY_LICENSES.txt",
+    "runtime/"
+  ],
+  "keywords": [
+    "encryption",
+    "cryptography",
+    "webassembly",
+    "wasm",
+    "rust",
+    "indexeddb",
+    "web-worker",
+    "client-side-encryption"
+  ]
+}
