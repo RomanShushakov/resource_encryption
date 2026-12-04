@@ -1,8 +1,9 @@
 # Changelog
 
-## 0.1.1
+## 0.1.1 - 2026-12-04
 
-Release candidate verified; publication pending.
+Published to npm at 2026-12-04T22:04:09.881Z (UTC).
+Package source commit: `d12e106d4ce1332ad3d7fead4d72f588e54aa70b`.
 
 ### Added
 
@@ -32,6 +33,9 @@ Release candidate verified; publication pending.
   byte-identical archives from repeated assembly.
 - Isolated archive installation matched all 13 files; public exports, strict
   TypeScript compilation and all 22 installed browser smoke checks passed.
+- Published archive matched the verified local archive byte-for-byte; SHA-1,
+  SHA-256 and npm SHA-512 integrity matched. Public registry installation
+  and public API verification passed.
 
 ## 0.1.0
 

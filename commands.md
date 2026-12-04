@@ -363,16 +363,77 @@ npm view resource-encryption name version --registry=https://registry.npmjs.org/
 
 An E404 does not reserve the package name. Do not commit credentials. Before publication, confirm distribution rights, review licenses, verify the final archive, complete Git review and commit the intended source files.
 
-Version 0.1.0 has already been published. The following is the historical initial release command, not a command to repeat. For a future release, update the version and archive path, verify the new archive and obtain explicit release approval (interactive authentication and 2FA may be required):
+Versions 0.1.0 and 0.1.1 have already been published. The following records
+the 0.1.1 release procedure; do not repeat publication for an existing version.
+For a future release, update the version and archive path, verify the new archive
+and obtain explicit release approval (interactive authentication and 2FA may
+be required).
 
 ```bash
-npm publish ./target/npm/resource-encryption-0.1.0.tgz \
-    --access public --registry=https://registry.npmjs.org/
-npm view resource-encryption@0.1.0 version dist.integrity \
-    --registry=https://registry.npmjs.org/
+npm publish target/npm/resource-encryption-0.1.1.tgz --access public --dry-run
+npm publish target/npm/resource-encryption-0.1.1.tgz --access public
+npm view resource-encryption@0.1.1 dist --json
+npm dist-tag ls resource-encryption
+npm view resource-encryption time --json
 ```
 
-Tag the corresponding release commit after successful publication. Future fixes require a new version; deprecate defective versions when appropriate rather than routinely unpublishing them.
+Allow registry processing to complete before checking availability again. Do
+not republish merely because an immediate metadata query returns E404.
+
+### Published archive verification
+
+Run from the repository root:
+
+```bash
+(
+    set -euo pipefail
+    local_archive=target/npm/resource-encryption-0.1.1.tgz
+    published_dir=target/npm/published/v0.1.1
+    published_archive="$published_dir/resource-encryption-0.1.1.tgz"
+    mkdir -p "$published_dir"
+    curl --fail --location --show-error \
+        https://registry.npmjs.org/resource-encryption/-/resource-encryption-0.1.1.tgz \
+        --output "$published_archive"
+    sha1sum "$local_archive" "$published_archive"
+    sha256sum "$local_archive" "$published_archive"
+    expected=$(npm view resource-encryption@0.1.1 dist.integrity)
+    actual="sha512-$(openssl dgst -sha512 -binary "$published_archive" | openssl base64 -A)"
+    test "$expected" = "$actual"
+    cmp "$local_archive" "$published_archive"
+    echo "Published archive integrity: OK"
+)
+```
+
+Compare the printed hashes with the recorded values in tests/README.md.
+Verify installation from the public registry in a separate consumer:
+
+```bash
+(
+    set -euo pipefail
+    consumer=$(mktemp -d /tmp/resource-encryption-published-0.1.1.XXXXXX)
+    cd "$consumer"
+    npm init -y
+    npm pkg set type=module
+    npm install --save-exact --ignore-scripts --no-audit --no-fund \
+        --registry=https://registry.npmjs.org/ --prefer-online \
+        resource-encryption@0.1.1
+    npm ls --all
+    node --input-type=module -e '
+import * as sdk from "resource-encryption";
+if (Object.keys(sdk).length !== 11 ||
+    typeof sdk.ResourceEncryptionClient.prototype.subscribeState !== "function") {
+    throw new Error("Unexpected public SDK contract");
+}
+console.log(import.meta.resolve("resource-encryption"));
+console.log("[PASS] Public SDK contract");
+'
+)
+```
+
+Tag the corresponding package source commit after successful publication and
+archive verification. Keep subsequent publication documentation commits on main.
+Future fixes require a new version; deprecate defective versions when
+appropriate rather than routinely unpublishing them.
 
 ## Final Git review
 
@@ -391,4 +452,4 @@ git diff --cached --check
 git diff --cached
 ```
 
-Commit and push after review. Do not stage generated artifacts, secrets or unrelated changes. Documentation-only updates do not require republishing the immutable 0.1.0 package. The lifecycle extension requires a new release version.
+Commit and push after review. Do not stage generated artifacts, secrets or unrelated changes. Documentation-only updates do not require republishing immutable published packages. Changes to distributed package contents require a new release version.

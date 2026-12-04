@@ -2,7 +2,7 @@
 
 ## Baseline and status
 
-This document records the local regression of the upcoming resource-encryption
+This document records the local regression and publication verification of the resource-encryption
 0.1.1 release, completed on 2026-12-04, and historical verification of 0.1.0
 (source baseline b2e5d2b). Historical performance measurements and published
 archive hashes are retained separately. All test data is synthetic.
@@ -215,9 +215,27 @@ browser loaded the client, Worker and WASM from the installed package on
 loopback port 8766. The smoke suite reported successful lifecycle notifications,
 vault operations, resource round trips, backup export, replacement Worker
 recovery and database cleanup. The observed execution time is not a benchmark
-or guarantee. The final archive is verified locally; publication and registry
-retrieval remain pending. Repeatability used the same environment and existing
+or guarantee. Repeatability used the same environment and existing
 Cargo cache, not independent clean compilation.
+
+#### Published 0.1.1 release
+
+- Published: 2026-12-04T22:04:09.881Z (UTC).
+- Package source commit: `d12e106d4ce1332ad3d7fead4d72f588e54aa70b`.
+- Registry: https://registry.npmjs.org/; latest tag: 0.1.1 at verification.
+- Published archive: https://registry.npmjs.org/resource-encryption/-/resource-encryption-0.1.1.tgz
+- Registry unpacked size: 778938 bytes; 13 files.
+- SHA-1 and SHA-256 matched the final release candidate above.
+- npm SHA-512 integrity:
+  `sha512-RSK1q7sxMxhbMO0CZblNg4HYVWnYcLpNbW5C1odKAX/7YduLiI/TxzI7rfup9KpUdLvRIUkveE12P6JK8t34oQ==`.
+- Direct registry download and binary comparison passed: byte-identical archives.
+- Isolated public registry installation added one package, with no runtime
+  dependencies; all 11 public exports, subscribeState and installed module
+  resolution were verified.
+
+The browser and TypeScript suites were run against the identical local archive,
+not repeated after registry installation. Registry signatures were not
+independently verified.
 
 ### Historical 0.1.0 release
 
