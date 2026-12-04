@@ -1,0 +1,41 @@
+[package]
+name = "crypto_storage"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+
+[dependencies]
+crypto_core.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+thiserror.workspace = true
+uuid = { workspace = true, features = ["serde"] }
+
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+js-sys.workspace = true
+futures-channel.workspace = true
+web-sys = { workspace = true, features = [
+    "Window",
+    "WorkerGlobalScope",
+    "DomException",
+    "DomStringList",
+    "Event",
+    "EventTarget",
+    "IdbFactory",
+    "IdbRequest",
+    "IdbOpenDbRequest",
+    "IdbDatabase",
+    "IdbObjectStore",
+    "IdbObjectStoreParameters",
+    "IdbTransaction",
+    "IdbTransactionMode",
+] }
+
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
+wasm-bindgen-test.workspace = true

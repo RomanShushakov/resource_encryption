@@ -1,0 +1,36 @@
+[workspace]
+members = ["crates/crypto_core", "crates/crypto_storage", "crates/crypto_wasm"]
+resolver = "3"
+
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+
+[workspace.dependencies]
+crypto_core = { path = "crates/crypto_core" }
+crypto_storage = { path = "crates/crypto_storage" }
+
+serde = "1.0.229"
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+uuid = "1.29.3"
+zeroize = "1.9.2"
+
+wasm-bindgen = "=0.2.130"
+js-sys = "=0.3.107"
+web-sys = "=0.3.107"
+
+futures-channel = "0.3.34"
+wasm-bindgen-futures = "=0.4.80"
+wasm-bindgen-test = "=0.3.80"
+
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

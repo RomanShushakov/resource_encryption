@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>Resource Encryption - Browser Tests</title>
+
+  <style>
+    body {
+      font-family: monospace;
+      max-width: 1000px;
+      margin: 40px auto;
+      padding: 20px;
+    }
+
+    button {
+      padding: 10px 20px;
+      cursor: pointer;
+    }
+
+    pre {
+      padding: 20px;
+      background: #f0f0f0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>Resource Encryption</h1>
+  <h2>Browser Runtime Tests</h2>
+
+  <p>
+    Independent Rust/WASM runtime verification.
+    Synthetic test data only.
+  </p>
+
+  <button id="run">Run tests</button>
+
+  <pre id="output">Ready.</pre>
+
+  <script type="module" src="./tests.js"></script>
+</body>
+
+</html>
