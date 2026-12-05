@@ -552,6 +552,168 @@ async fn locks_vault_without_modifying_record() {
 }
 
 #[wasm_bindgen_test]
+async fn removes_locked_vault() {
+    let mut vault = make_vault();
+
+    vault.initialize().await.unwrap();
+
+    create_vault(&mut vault).await.unwrap();
+
+    vault.lock();
+
+    vault.remove_local_vault().await.unwrap();
+
+    assert_eq!(vault.status(), PersistentVaultStatus::Empty);
+
+    assert!(vault.vault_id().is_none());
+    assert!(vault.record().is_none());
+    assert!(vault.storage.is_open());
+
+    assert!(read_record(vault.account_id()).await.is_none());
+
+    vault.initialize().await.unwrap();
+
+    assert_eq!(vault.status(), PersistentVaultStatus::Empty);
+}
+
+#[wasm_bindgen_test]
+async fn rejects_removal_in_unavailable_states() {
+    let mut vault = make_vault();
+
+    assert!(matches!(
+        vault.remove_local_vault().await,
+        Err(VaultError::NotInitialized)
+    ));
+
+    assert_eq!(vault.status(), PersistentVaultStatus::Uninitialized);
+
+    vault.initialize().await.unwrap();
+
+    assert!(matches!(
+        vault.remove_local_vault().await,
+        Err(VaultError::NotConfigured)
+    ));
+
+    assert_eq!(vault.status(), PersistentVaultStatus::Empty);
+
+    create_vault(&mut vault).await.unwrap();
+
+    let original = vault.record().unwrap().clone();
+
+    assert!(matches!(
+        vault.remove_local_vault().await,
+        Err(VaultError::AlreadyUnlocked)
+    ));
+
+    assert_eq!(vault.status(), PersistentVaultStatus::Unlocked);
+
+    assert!(vault.record().unwrap() == &original);
+
+    assert!(read_record(vault.account_id()).await == Some(original));
+
+    cleanup(vault.account_id()).await;
+}
+
+#[wasm_bindgen_test]
+async fn rejects_removal_from_stale_vault() {
+    let mut vault = make_vault();
+
+    vault.initialize().await.unwrap();
+
+    create_vault(&mut vault).await.unwrap();
+
+    vault.lock();
+
+    let original = vault.record().unwrap().clone();
+
+    let peer = VaultStorage::new(DATABASE_NAME).unwrap();
+
+    peer.open().await.unwrap();
+
+    let updated = peer
+        .update(
+            vault.account_id(),
+            original.vault_id(),
+            original.generation_id(),
+            original.revision(),
+            original.master_envelope(),
+            TIMESTAMP + 1,
+        )
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        vault.remove_local_vault().await,
+        Err(VaultError::Storage(StorageError::VaultConflict))
+    ));
+
+    assert_eq!(vault.status(), PersistentVaultStatus::Uninitialized);
+
+    assert!(vault.record().is_none());
+    assert!(vault.vault_id().is_none());
+
+    assert!(read_record(vault.account_id()).await == Some(updated));
+
+    peer.close();
+
+    cleanup(vault.account_id()).await;
+}
+
+#[wasm_bindgen_test]
+async fn restores_resources_after_local_vault_removal() {
+    let mut vault = make_vault();
+
+    vault.initialize().await.unwrap();
+
+    create_vault(&mut vault).await.unwrap();
+
+    let original = vault.record().unwrap().clone();
+
+    let encrypted = vault
+        .encrypt_resource(ResourceType::Chat, CONTENT)
+        .await
+        .unwrap();
+
+    let envelope = ResourceEnvelope::from_json(&encrypted).unwrap();
+
+    let resource_id = envelope.identity().resource_id;
+
+    vault.lock();
+
+    let backup = vault.export_backup().await.unwrap();
+
+    vault.remove_local_vault().await.unwrap();
+
+    assert_eq!(vault.status(), PersistentVaultStatus::Empty);
+
+    assert!(read_record(vault.account_id()).await.is_none());
+
+    vault
+        .import_backup(&backup, PASSPHRASE, TIMESTAMP + 1)
+        .await
+        .unwrap();
+
+    assert_eq!(vault.status(), PersistentVaultStatus::Unlocked);
+
+    let restored = vault.record().unwrap();
+
+    assert_eq!(restored.vault_id(), original.vault_id());
+
+    assert_ne!(restored.generation_id(), original.generation_id());
+
+    assert_eq!(restored.revision(), 1);
+
+    let decrypted = vault
+        .decrypt_resource(ResourceType::Chat, resource_id, &encrypted)
+        .await
+        .unwrap();
+
+    assert_eq!(decrypted.as_slice(), CONTENT);
+
+    cleanup(vault.account_id()).await;
+}
+
+#[wasm_bindgen_test]
 fn closing_uninitialized_vault_is_harmless() {
     let mut vault = make_vault();
 

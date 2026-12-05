@@ -365,6 +365,55 @@ impl PersistentVault {
         }
     }
 
+    /// Remove the current locked vault from local persistent storage.
+    ///
+    /// Removal does not require the vault passphrase.
+    /// Only the expected account, vault, generation and revision
+    /// may be removed.
+    ///
+    /// Failed or interrupted persistence requires reinitialization.
+    /// Successful removal leaves the persistent vault empty.
+    pub async fn remove_local_vault(&mut self) -> VaultResult<()> {
+        match self.status() {
+            PersistentVaultStatus::Uninitialized => {
+                return Err(VaultError::NotInitialized);
+            }
+
+            PersistentVaultStatus::Empty => {
+                return Err(VaultError::NotConfigured);
+            }
+
+            PersistentVaultStatus::Unlocked => {
+                return Err(VaultError::AlreadyUnlocked);
+            }
+
+            PersistentVaultStatus::Locked => {}
+        }
+
+        self.verify_current_record().await?;
+
+        // Invalidate the local configuration before submitting
+        // the persistent removal transaction.
+        let previous = std::mem::replace(&mut self.state, PersistentState::Uninitialized);
+
+        let PersistentState::Configured { record, .. } = previous else {
+            unreachable!("Verified persistent vault is not configured");
+        };
+
+        self.storage
+            .remove(
+                &self.account_id,
+                record.vault_id(),
+                record.generation_id(),
+                record.revision(),
+            )
+            .await?;
+
+        self.state = PersistentState::Empty;
+
+        Ok(())
+    }
+
     /// Release the current vault configuration and close storage.
     ///
     /// Persistent records remain unchanged.

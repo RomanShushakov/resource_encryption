@@ -139,6 +139,10 @@ mod browser {
             self.inner.lock();
         }
 
+        pub async fn remove_local_vault(&mut self) -> Result<(), JsValue> {
+            self.inner.remove_local_vault().await.map_err(to_js_error)
+        }
+
         pub fn close(&mut self) {
             self.inner.close();
         }
