@@ -1,6 +1,6 @@
 # crypto_core
 
-Platform-independent cryptographic primitives and versioned encrypted envelopes for resource-encryption 0.1.1.
+Platform-independent cryptographic primitives and versioned encrypted envelopes for resource-encryption 0.1.2.
 
 ## Responsibilities
 

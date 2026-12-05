@@ -2,7 +2,7 @@
 
 Persistent browser storage for encrypted resource vaults. This crate separates the validated persistence model from the IndexedDB implementation and depends on `crypto_core` for master envelope validation and secure identifier generation.
 
-This document describes the v0.1.1 storage crate, whose implementation is unchanged from v0.1.0 at commit `b2e5d2b`.
+This document describes the v0.1.2 storage crate, whose implementation is unchanged from v0.1.0 at commit `b2e5d2b`.
 
 ## Responsibilities and boundaries
 
@@ -108,7 +108,7 @@ Concurrent calls to open on the same manager subscribe to one opening operation 
 | update(account_id, vault_id, generation_id, revision, envelope, timestamp) | Compare expectations and replace envelope in one write transaction |
 | remove(account_id, vault_id, generation_id, revision) | Compare expectations and delete in one write transaction |
 
-The CRUD methods are asynchronous. `get` uses a readonly transaction; create, update and remove use readwrite transactions. `remove` is a Rust storage operation, not a public npm SDK vault deletion API.
+The CRUD methods are asynchronous. `get` uses a readonly transaction; create, update and remove use readwrite transactions. Since v0.1.2, the public SDK exposes local vault removal through the persistent runtime, which delegates to `VaultStorage::remove`. Lifecycle validation and runtime state transitions remain responsibilities of the higher-level runtime.
 
 ### Transaction execution
 

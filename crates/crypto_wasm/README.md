@@ -1,6 +1,6 @@
 # WASM Resource Encryption
 
-`crypto_wasm` is the runtime integration crate of resource-encryption 0.1.1. It combines the cryptographic core with account-scoped persistent vault storage and exposes browser bindings through wasm-bindgen 0.2.130. It builds as `cdylib` and `rlib`, forbids unsafe code in this crate, and has no dependency on Open WebUI or MLS.
+`crypto_wasm` is the runtime integration crate of resource-encryption 0.1.2. It combines the cryptographic core with account-scoped persistent vault storage and exposes browser bindings through wasm-bindgen 0.2.130. It builds as `cdylib` and `rlib`, forbids unsafe code in this crate, and has no dependency on Open WebUI or MLS.
 
 ## Modules and target boundaries
 
@@ -54,6 +54,7 @@ Uninitialized -- initialize (record exists) --> Locked
 Empty --------- create / import_backup ------> Unlocked
 Locked -------- unlock ----------------------> Unlocked
 Unlocked ------ lock ------------------------> Locked
+Locked -------- remove_local_vault ----------> Empty
 Any state ----- close -----------------------> Uninitialized
 ```
 
@@ -70,7 +71,7 @@ Restoration authenticates the backup and preserves the cryptographic vault ident
 
 ### Record verification and concurrency
 
-`verify_current_record` reads the current account record and compares it with the complete committed snapshot. A missing or changed record produces a storage VaultConflict; a read error is propagated. Both invalidate local configuration and drop the active vault. Unlock, backup export, passphrase change and all resource operations verify the record before proceeding. Resource operations additionally require an unlocked vault via `unlocked_vault`.
+`verify_current_record` reads the current account record and compares it with the complete committed snapshot. A missing or changed record produces a storage VaultConflict; a read error is propagated. Both invalidate local configuration and drop the active vault. Unlock, backup export, passphrase change, local vault removal and all resource operations verify the record before proceeding. Resource operations additionally require an unlocked vault via `unlocked_vault`.
 
 The check is not an atomic lock spanning cryptography and external application persistence. Another context may modify the record after verification. Local status is not a cross-worker revocation signal. Account identifiers provide storage namespacing, not authentication or authorization.
 
@@ -87,6 +88,12 @@ Preparation failures preserve the existing configuration if verification succeed
 
 The master key and resource identities are preserved. Previously exported backups remain usable with their original passphrases; changing a passphrase is not master key rotation or revocation.
 
+### Local vault removal
+
+Local vault removal requires an initialized, configured and locked vault. No passphrase is required. The runtime verifies the complete committed snapshot, invalidates local configuration and removes the expected account record using vault identity, installation generation and revision in one write transaction. Successful completion leaves the vault Empty, with no vault identity and an open storage connection. Failed or interrupted persistence requires reinitialization; use a new client after terminal runtime failure. Removal does not delete resource envelopes, exported backups or other installations.
+
+Removal from Uninitialized, Empty or Unlocked is rejected. Restoring a usable backup preserves the original vault identity and creates a fresh installation generation; creating a new vault generates an independent identity and master key.
+
 ## Browser-facing WASM API
 
 Initialize the generated module with its default async init function before constructing `new PersistentVault(accountId, databaseName)`. The optional database name defaults to `resource_encryption`. The following table describes the direct generated WASM interface, not the camelCase Worker SDK.
@@ -94,13 +101,14 @@ Initialize the generated module with its default async init function before cons
 | Function / method | Result | Requirement / effect |
 |---|---|---|
 | `format_version()` | number | Format version 1 |
-| `library_version()` | string | Crate version 0.1.1 |
+| `library_version()` | string | Crate version 0.1.2 |
 | `status()` | string | uninitialized, empty, locked, unlocked |
 | `vault_id()` | string or undefined | Configured vault UUID, if any |
 | `initialize()` | Promise<void> | Open and load persistent state |
 | `create(passphrase)` | Promise<void> | Empty; persist and unlock new vault |
 | `unlock(passphrase)` | Promise<void> | Locked; verify and authenticate |
 | `lock()` | void | Release active master key |
+| `remove_local_vault()` | Promise<void> | Locked; transactionally remove local record and become Empty |
 | `close()` | void | Release configuration and close storage |
 | `encrypt_resource(type, plaintext)` | Promise<string> | Unlocked; generate resource identity and envelope |
 | `decrypt_resource(type, id, envelope)` | Promise<Uint8Array> | Unlocked; authenticate expected identity and decrypt |
@@ -149,7 +157,7 @@ VaultError wraps CryptoError and, on WASM, StorageError, preserving their stable
 
 ## Verification
 
-The release source contains 72 native tests (56 in-memory vault, 14 binding validation, 2 version functions) and 57 WASM-specific tests (54 persistent vault, 3 browser bindings). WASM tests are configured for a dedicated Worker. Previously reported regression runs passed these suites; counts were checked against the source, not rerun for this documentation update.
+The release source contains 72 native tests (56 in-memory vault, 14 binding validation, 2 version functions) and 61 WASM-specific tests (58 persistent vault, 3 browser bindings). WASM tests are configured for a dedicated Worker. All 61 WASM-specific tests passed during removal development, including four new persistent lifecycle tests. Native counts are unchanged; full release regression remains pending.
 
 From the workspace root:
 
@@ -168,6 +176,7 @@ wasm-bindgen --target web --out-dir target/browser \
 ## Security boundaries and limitations
 
 - IndexedDB persists the encrypted master envelope and record metadata, not resource content. The application must persist resource envelopes and their expected identities separately.
+- Local removal is not guaranteed physical erasure or immediate revocation of other runtime contexts. Applications must obtain informed confirmation and explain the risk of losing access.
 - Backups restore the master key, not deleted or missing resource envelopes.
 - No automatic multi-device synchronization, resource sharing, master key rotation or malicious rollback protection is provided.
 - The runtime cannot protect plaintext from compromised application JavaScript, browser extensions or a compromised execution environment. Worker isolation is not a security boundary against malicious same-origin code.
