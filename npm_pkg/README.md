@@ -2,13 +2,15 @@
 
 Browser-side resource encryption SDK powered by Rust and WebAssembly. Encrypt application resources before sending them to a persistence service, while keeping the vault's master key on the client.
 
-Version 0.1.1 adds client runtime state subscriptions to the existing SDK. The SDK supports chats, notes and files, persistent local vaults, encrypted backups and passphrase changes. Cryptographic operations run asynchronously in a dedicated Web Worker. The package includes its compiled WASM runtime and TypeScript declarations and has no npm runtime dependencies.
+Version 0.1.2 adds explicit local vault removal to the existing SDK, including the runtime state subscriptions introduced in v0.1.1. The SDK supports chats, notes and files, persistent local vaults, encrypted backups and passphrase changes. Cryptographic operations run asynchronously in a dedicated Web Worker. The package includes its compiled WASM runtime and TypeScript declarations and has no npm runtime dependencies.
 
 ## Installation
 
 ```sh
-npm install --save-exact resource-encryption@0.1.1
+npm install --save-exact resource-encryption@0.1.2
 ```
+
+This guide targets v0.1.2; the installation command requires that release to be published.
 
 The SDK uses native ES modules and requires a modern browser with WebAssembly, module Workers, IndexedDB and secure random generation. Serve the application over HTTPS (localhost is suitable for development). TypeScript 5.9.3 is the verified compiler baseline. JavaScript consumers do not need TypeScript, Rust or wasm-bindgen.
 
@@ -190,6 +192,7 @@ All methods except `subscribeState()` and `terminate()` return Promises. Binary 
 | create(passphrase) | Promise<null> | Create a persistent vault |
 | unlock(passphrase) | Promise<null> | Unlock a persisted vault |
 | lock() | Promise<null> | Lock the vault |
+| removeLocalVault() | Promise<null> | Remove the locked local vault record |
 | close() | Promise<null> | Close local storage |
 | encryptResource(type, content) | Promise<string> | Create an encrypted resource envelope |
 | decryptResource(type, id, envelope) | Promise<Uint8Array<ArrayBuffer>> | Authenticate and decrypt a resource |
@@ -241,7 +244,7 @@ await recoveryClient.initialize();
 await recoveryClient.importBackup(backup, passphrase);
 ```
 
-The original vault identity and master key are restored. Existing resource envelopes can be decrypted with the restored vault. Verify the intended account and backup identity at the application boundary before importing. The SDK does not provide automatic synchronization or a public vault deletion/reset operation.
+The original vault identity and master key are restored. Existing resource envelopes can be decrypted with the restored vault. Verify the intended account and backup identity at the application boundary before importing. The SDK does not provide automatic synchronization.
 
 To change the passphrase, unlock the vault and call:
 
@@ -252,6 +255,23 @@ const replacementBackup = await client.exportBackup();
 ```
 
 Clear caller-owned passphrase buffers when no longer needed. Passphrase changes preserve the master key and do not require re-encrypting resources. Previously exported backups remain usable with their original passphrases; changing a passphrase is not master-key rotation or revocation.
+
+## Local vault removal
+
+`removeLocalVault()` requires an initialized, configured and locked vault. It takes no arguments and does not require the vault passphrase. It verifies the committed record and removes it transactionally. On success, the vault is empty, `vaultId()` returns null and storage remains open. Client runtime state is unchanged.
+
+Applications must obtain explicit informed confirmation, invalidate resource access and clear application-owned plaintext before removal. Never remove a vault automatically after a failed unlock. Export a backup if needed and ensure a usable recovery path before removing the only local configuration.
+
+```javascript
+// Only after explicit user confirmation and application cleanup.
+// client is initialized and locked.
+await client.removeLocalVault();
+const status = await client.status();
+const vaultId = await client.vaultId();
+// Expect empty and null respectively.
+```
+
+After successful removal, restore a usable backup with `importBackup()` or create an independent vault with `create()`. A replacement vault cannot decrypt resources belonging to the original vault. Removal does not delete resource envelopes or exported backups, rotate keys, revoke other installations or guarantee physical erasure. Loss of the last usable master envelope or its passphrase can make existing resources permanently inaccessible.
 
 ## Error handling and recovery
 
@@ -280,6 +300,8 @@ Use stable error codes rather than matching message text. Invalid constructor ti
 | INVALID_ARGUMENTS | Correct the supplied arguments |
 | VAULT_NOT_INITIALIZED | Initialize the vault |
 | VAULT_LOCKED | Unlock before resource operations |
+| VAULT_NOT_CONFIGURED | No configured vault for removal or backup export |
+| VAULT_ALREADY_UNLOCKED | Lock the vault before removal |
 | DECRYPTION_FAILED | Authentication failed; check passphrase or encrypted data |
 | RESOURCE_IDENTITY_MISMATCH | Expected resource identity does not match |
 | VAULT_ALREADY_EXISTS | Persistent vault already exists; do not overwrite |
@@ -322,7 +344,7 @@ The SDK does not protect against compromised browser code, XSS, malicious applic
 
 Use strong passphrases: stolen encrypted backups or vault records can be subjected to offline guessing. Local revision checks do not provide cryptographic rollback protection. Multi-device synchronization, shared vaults, master-key rotation and streaming encryption of large files are outside the current API.
 
-Version 0.1.1 extends the initial release with runtime state subscriptions. The implementation has automated Rust, browser, Worker and SDK tests, but has not undergone an independent security audit. Evaluate the threat model and integration before using it for sensitive production data.
+The SDK supports runtime state subscriptions and explicit local vault removal. The implementation has automated Rust, browser, Worker and SDK tests, but has not undergone an independent security audit. Evaluate the threat model and integration before using it for sensitive production data.
 
 ## License
 

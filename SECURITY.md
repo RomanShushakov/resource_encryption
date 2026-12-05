@@ -2,7 +2,7 @@
 
 ## Scope and status
 
-Resource Encryption 0.1.1 is an experimental client-side encryption SDK. It has undergone functional regression testing, not an independent cryptographic or penetration-testing audit. Do not treat successful tests as certification for production or regulated workloads.
+Resource Encryption is an experimental client-side encryption SDK. It has undergone functional regression testing, not an independent cryptographic or penetration-testing audit. Do not treat successful tests as certification for production or regulated workloads.
 
 ## Threat model
 
@@ -36,6 +36,8 @@ Locking drops the runtime master key; closing also discards configuration. Neith
 IndexedDB holds an encrypted master envelope and metadata. Encrypted resource envelopes are stored separately by the application. Export and retain both kinds of data for recovery. A vault backup alone does not recover deleted resources. Loss of all usable master envelopes or their passphrases can make data permanently inaccessible.
 
 Passphrase changes preserve the master key and vault identity. Older backups remain usable with their original passphrases and can recover resources encrypted under that master key. A passphrase change is not key revocation. Protect backup copies and verify restoration using synthetic data before relying on recovery procedures.
+
+Local vault removal requires a locked vault but does not authenticate a passphrase. It deletes only the selected persistent record using transactional identity, generation and revision checks. It is not a resource deletion, key rotation, revocation or guaranteed physical erasure mechanism. Exported backups and other installations remain unaffected. A replacement vault has an independent master key and identity and cannot decrypt original resources. Applications must obtain explicit informed confirmation, invalidate resource access and clear owned plaintext before removal. Never remove a vault automatically after authentication failure. Loss of the last usable master envelope or its passphrase can permanently prevent recovery.
 
 Generation and revision checks are cooperative concurrency controls, not authenticated freshness proofs. Record verification before resource operations is not atomic with external changes or application persistence. Dropping a future, terminating a Worker or encountering a timeout does not guarantee rollback. Reload committed state before retrying ambiguous mutations.
 

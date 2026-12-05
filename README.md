@@ -6,6 +6,8 @@ An independent browser-side resource encryption SDK powered by Rust and WebAssem
 
 Version 0.1.1 is published as [resource-encryption](https://www.npmjs.com/package/resource-encryption) and introduces client runtime state subscriptions. The published archive is byte-identical to the verified release candidate. The lifecycle extension and the complete standalone SDK regression suite have passed verification. Initial development-mode initialization in Open WebUI 0.13.5 has succeeded; full application integration and production bundling remain pending.
 
+The v0.1.2 development branch adds explicit local vault removal. Focused Rust and Worker integration tests have passed; full release verification and publication remain pending.
+
 This is an experimental cryptographic foundation, not an independently audited security product. See [SECURITY.md](SECURITY.md) for the threat model.
 
 ## Capabilities
@@ -14,7 +16,7 @@ This is an experimental cryptographic foundation, not an independently audited s
 - Argon2id passphrase-derived protection of a random vault master key.
 - Authenticated vault and resource identities, versioned JSON envelopes.
 - Persistent account-scoped vault records in IndexedDB.
-- Transactional creation, restoration and passphrase changes, with stale-record detection.
+- Transactional creation, restoration, passphrase changes and local vault removal, with stale-record detection.
 - Asynchronous dedicated Worker execution and a typed JavaScript API.
 - Client runtime state subscriptions with synchronous notifications and explicit unsubscription (v0.1.1).
 - Chat, note and file resource types, with a 16 MiB plaintext limit per resource.
@@ -33,6 +35,10 @@ The package includes the compiled WASM runtime and TypeScript declarations, with
 ## Client runtime notifications
 
 Version 0.1.1 introduces `subscribeState(listener)`, which synchronously delivers the current client state and returns an idempotent unsubscribe function. Applications can observe readiness, detected runtime failures and explicit termination without polling. Client runtime state is independent of persistent vault status; applications must still check vault status and manage resource access and plaintext cleanup. See the [consumer guide](npm_pkg/README.md) for the subscription contract and usage.
+
+## Local vault removal
+
+Since v0.1.2, `removeLocalVault()` removes the selected locked local vault record without requiring its passphrase. Successful removal leaves an empty vault. Resource envelopes and exported backups remain unchanged. Restore a usable backup to recover the original vault identity, or create an independent replacement vault. Applications must obtain explicit confirmation and explain the risk of losing access to existing resources.
 
 ## Architecture
 
@@ -91,7 +97,8 @@ For v0.1.0, repeated assembly produced identical runtime files and archives with
 | Browser SDK and npm distribution | Published v0.1.1 |
 | OWUI development initialization | Verified |
 | Client runtime state subscriptions | Implemented and tested for v0.1.1 |
-| Technical documentation and diagrams | v0.1.1 update complete |
+| Local vault removal | Implemented and focused tests passed for v0.1.2 |
+| Technical documentation and diagrams | v0.1.2 update in progress |
 | SDK v0.1.1 distribution | Published and verified |
 | OWUI vault/resource operations and recovery | Pending |
 | OWUI production build | Pending |

@@ -54,6 +54,7 @@ All methods except `subscribeState()` and `terminate()` return Promises. The `st
 | create(passphrase) | null |
 | unlock(passphrase) | null |
 | lock() | null |
+| removeLocalVault() | null |
 | close() | null |
 | encryptResource(type, content) | Resource envelope string |
 | decryptResource(type, id, envelope) | Uint8Array |
@@ -67,7 +68,7 @@ Resource types are `chat`, `note` and `file`. Resource IDs are canonical lowerca
 
 ## Protocol version 2
 
-The message protocol version (2), cryptographic format version (1), storage schema version (1) and library version (0.1.1 for the current source version) are independent.
+The message protocol version (2), cryptographic format version (1), storage schema version (1) and library version (0.1.2 target release) are independent.
 
 The client sends a configuration event before any operation:
 
@@ -90,7 +91,7 @@ The Worker validates configuration, initializes WASM, constructs the persistent 
 | Ready | `version, event: "ready"` |
 | Fatal | `version, event: "fatal", error: {code, message}` |
 
-Request IDs are positive safe integers. Operation names use snake_case. The explicit allowlist comprises `format_version`, `library_version`, `status`, `vault_id`, `initialize`, `create`, `unlock`, `lock`, `close`, `encrypt_resource`, `decrypt_resource`, `update_resource`, `export_backup`, `import_backup` and `change_passphrase`.
+Request IDs are positive safe integers. Operation names use snake_case. The explicit allowlist comprises `format_version`, `library_version`, `status`, `vault_id`, `initialize`, `create`, `unlock`, `lock`, `remove_local_vault`, `close`, `encrypt_resource`, `decrypt_resource`, `update_resource`, `export_backup`, `import_backup` and `change_passphrase`.
 
 The client validates arguments, snapshots binary inputs, waits for readiness, assigns an ID and submits a request. The Worker validates requests and admission limits, queues accepted operations and executes one at a time. The client correlates responses with its pending request map and validates successful results. Void operations are normalized to null. Envelope shape and length checks do not authenticate ciphertext; Rust performs cryptographic validation.
 
@@ -129,9 +130,11 @@ The operation timer starts at submission after readiness and includes queue time
 
 ## Persistence and recovery
 
-IndexedDB stores the encrypted master envelope and record metadata, scoped by account and database. Creation, backup restoration and passphrase changes persist the master envelope automatically. Resource envelopes are returned to the application, which must persist them separately with their expected resource type and ID. The SDK does not implement application resource transactions or revision ordering.
+IndexedDB stores the encrypted master envelope and record metadata, scoped by account and database. Creation, backup restoration and passphrase changes persist the master envelope automatically. Local vault removal transactionally deletes the expected record. Resource envelopes are returned to the application, which must persist them separately with their expected resource type and ID. The SDK does not implement application resource transactions or revision ordering.
 
 `lock()` drops the unlocked master key. `close()` discards the local vault configuration and closes storage without deleting the record. After close, initialize again before using the vault. After termination or failure, create a new client with the same configuration, await readiness, initialize and unlock the persisted vault.
+
+`removeLocalVault()` requires a locked vault and no arguments or passphrase. It verifies the committed record and removes it using the expected account, vault identity, generation and revision. Successful removal returns null, leaves the vault empty with no identity and keeps storage open. It does not change client runtime state or emit a runtime state notification. Uninitialized, empty and unlocked vaults are rejected. Failed or interrupted persistence requires reinitialization; recreate the client first if terminal. Resource envelopes and exported backups are unaffected.
 
 Concurrent record changes can invalidate stale state. Reinitialize and inspect status before retrying. Timeout or termination does not guarantee rollback of a submitted IndexedDB transaction. Backup restoration requires an empty vault. Old backups remain usable after passphrase changes; the master key is not rotated.
 
