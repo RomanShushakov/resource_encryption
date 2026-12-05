@@ -414,6 +414,7 @@ test("validates void operation results", () => {
     Operation.CHANGE_PASSPHRASE,
     Operation.UNLOCK,
     Operation.LOCK,
+    Operation.REMOVE_LOCAL_VAULT,
     Operation.CLOSE,
     Operation.IMPORT_BACKUP
   ]) {
@@ -586,8 +587,8 @@ test("accepts valid UTF-16 identifier boundaries", () => {
 
 test("rejects malformed or outdated configuration", () => {
   expectProtocolError(() => validateConfiguration(null), ErrorCode.INVALID_REQUEST);
-  expectProtocolError(() => validateConfiguration({...createConfiguration("a"), version: 1}), ErrorCode.UNSUPPORTED_VERSION);
-  expectProtocolError(() => validateConfiguration({...createConfiguration("a"), event: "ready"}), ErrorCode.INVALID_REQUEST);
+  expectProtocolError(() => validateConfiguration({ ...createConfiguration("a"), version: 1 }), ErrorCode.UNSUPPORTED_VERSION);
+  expectProtocolError(() => validateConfiguration({ ...createConfiguration("a"), event: "ready" }), ErrorCode.INVALID_REQUEST);
 });
 
 test("rejects removed operations", () => {
@@ -597,7 +598,11 @@ test("rejects removed operations", () => {
 });
 
 test("validates persistent lifecycle requests", () => {
-  for (const operation of [Operation.INITIALIZE, Operation.CLOSE]) {
+  for (const operation of [
+    Operation.INITIALIZE,
+    Operation.REMOVE_LOCAL_VAULT,
+    Operation.CLOSE
+  ]) {
     assert.deepEqual(createRequest(1, operation).args, []);
     expectProtocolError(() => createRequest(1, operation, ["account"]), ErrorCode.INVALID_ARGUMENTS);
   }

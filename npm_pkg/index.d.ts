@@ -203,6 +203,18 @@ export class ResourceEncryptionClient {
 
   lock(): Promise<null>;
 
+  /**
+   * Remove the current locked vault from local storage.
+   *
+   * Does not require the vault passphrase.
+   * Does not remove encrypted resources or exported backups.
+   * Successful removal leaves the vault empty.
+   *
+   * After an interrupted removal, reinitialize the vault
+   * to determine its persisted state.
+   */
+  removeLocalVault(): Promise<null>;
+
   close(): Promise<null>;
 
 

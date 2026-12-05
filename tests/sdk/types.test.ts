@@ -113,6 +113,10 @@ async function verifyPublicApi(): Promise<void> {
     newPassphrase
   );
 
+  await client.lock();
+
+  const removed: null = await client.removeLocalVault();
+
   const closed: null = await client.close();
 
   const terminated: void = client.terminate();
@@ -308,4 +312,10 @@ function verifyInvalidUsage(): void {
 
   // @ts-expect-error Vault identifier may be null.
   const vaultId: Promise<string> = client.vaultId();
+
+  // @ts-expect-error Local vault removal accepts no arguments.
+  client.removeLocalVault("account-id");
+
+  // @ts-expect-error Local vault removal returns null.
+  const removed: Promise<string> = client.removeLocalVault();
 }

@@ -701,6 +701,178 @@ async function runBackupRevisionTests() {
   }
 }
 
+async function runLocalVaultRemovalTests() {
+  log("");
+  log("LOCAL VAULT REMOVAL TESTS");
+  log("");
+
+  const client = createClient();
+
+  const passphrase =
+    "local-vault-removal-passphrase";
+
+  const content = encoder.encode(
+    "LOCAL_VAULT_REMOVAL_RESOURCE_001"
+  );
+
+  try {
+    await initializeClient(client);
+
+    await expectError(
+      "Reject removal from empty vault",
+      ErrorCode.VAULT_NOT_CONFIGURED,
+      () => client.removeLocalVault()
+    );
+
+    await withBytes(
+      passphrase,
+      bytes => client.create(bytes)
+    );
+
+    const vaultId = await client.vaultId();
+
+    const resourceEnvelope =
+      await client.encryptResource(
+        "chat",
+        content
+      );
+
+    const resourceId = JSON.parse(
+      resourceEnvelope
+    ).identity.resource_id;
+
+    await expectError(
+      "Reject removal from unlocked vault",
+      ErrorCode.VAULT_ALREADY_UNLOCKED,
+      () => client.removeLocalVault()
+    );
+
+    assert(
+      await client.status() === "unlocked",
+      "Rejected removal changed vault state"
+    );
+
+    await client.lock();
+
+    const backup = await client.exportBackup();
+
+    const removed = await measure(
+      "Remove locked local vault",
+      () => client.removeLocalVault()
+    );
+
+    assert(
+      removed === null,
+      "Removal must return null"
+    );
+
+    assert(
+      await client.status() === "empty",
+      "Removed vault must be empty"
+    );
+
+    assert(
+      await client.vaultId() === null,
+      "Removed vault retains an identity"
+    );
+
+    assert(
+      client.state === "ready",
+      "Removal changed client runtime state"
+    );
+
+    log("[PASS] Local vault configuration removed");
+
+    await client.close();
+    await client.initialize();
+
+    assert(
+      await client.status() === "empty",
+      "Removed vault recovered from storage"
+    );
+
+    assert(
+      await client.vaultId() === null,
+      "Reinitialized vault retains an identity"
+    );
+
+    log("[PASS] Persistent removal verified");
+
+    await measure(
+      "Restore removed vault from backup",
+      () => withBytes(
+        passphrase,
+        bytes => client.importBackup(
+          backup,
+          bytes
+        )
+      )
+    );
+
+    assert(
+      await client.status() === "unlocked",
+      "Restored vault is not unlocked"
+    );
+
+    assert(
+      await client.vaultId() === vaultId,
+      "Restored vault identity mismatch"
+    );
+
+    log("[PASS] Original vault identity restored");
+
+    await verifyResource(
+      client,
+      "chat",
+      resourceId,
+      resourceEnvelope,
+      content
+    );
+
+    log("[PASS] Original encrypted resource recovered");
+
+    // Remove the restored vault and create
+    // an independent vault in the same storage.
+    await client.lock();
+    await client.removeLocalVault();
+
+    await withBytes(
+      "replacement-vault-passphrase",
+      bytes => client.create(bytes)
+    );
+
+    assert(
+      await client.status() === "unlocked",
+      "Replacement vault is not unlocked"
+    );
+
+    assert(
+      await client.vaultId() !== vaultId,
+      "Replacement vault reused original identity"
+    );
+
+    await expectError(
+      "Reject original resource in replacement vault",
+      ErrorCode.RESOURCE_IDENTITY_MISMATCH,
+      () => client.decryptResource(
+        "chat",
+        resourceId,
+        resourceEnvelope
+      )
+    );
+
+    log("[PASS] Independent replacement vault created");
+
+    log("");
+    log("ALL LOCAL VAULT REMOVAL TESTS PASSED");
+
+  } finally {
+    content.fill(0);
+
+    client.terminate();
+  }
+}
+
 async function runTests() {
   output.textContent = "";
   button.disabled = true;
@@ -713,6 +885,8 @@ async function runTests() {
     await runPassphraseTests();
 
     await runBackupRevisionTests();
+
+    await runLocalVaultRemovalTests();
 
     log("");
     log("ALL WORKER BACKUP AND RECOVERY TESTS PASSED");

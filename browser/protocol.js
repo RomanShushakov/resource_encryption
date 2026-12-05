@@ -35,6 +35,7 @@ export const Operation = Object.freeze({
   CREATE: "create",
   UNLOCK: "unlock",
   LOCK: "lock",
+  REMOVE_LOCAL_VAULT: "remove_local_vault",
   CLOSE: "close",
 
   ENCRYPT_RESOURCE: "encrypt_resource",
@@ -242,6 +243,7 @@ export function validateOperationArguments(
     case Operation.STATUS:
     case Operation.VAULT_ID:
     case Operation.LOCK:
+    case Operation.REMOVE_LOCAL_VAULT:
     case Operation.CLOSE:
     case Operation.INITIALIZE:
     case Operation.EXPORT_BACKUP:
@@ -688,6 +690,7 @@ export function validateOperationResult(
     case Operation.CHANGE_PASSPHRASE:
     case Operation.UNLOCK:
     case Operation.LOCK:
+    case Operation.REMOVE_LOCAL_VAULT:
     case Operation.CLOSE:
     case Operation.IMPORT_BACKUP:
       if (result !== null) {

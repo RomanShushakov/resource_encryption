@@ -702,6 +702,18 @@ export class ResourceEncryptionClient {
     );
   }
 
+  /**
+   * Remove the current locked vault from local storage.
+   *
+   * Does not remove encrypted resources or exported backups.
+   * Successful removal leaves the vault empty.
+   */
+  removeLocalVault() {
+    return this.#request(
+      Operation.REMOVE_LOCAL_VAULT
+    );
+  }
+
   close() {
     return this.#request(
       Operation.CLOSE

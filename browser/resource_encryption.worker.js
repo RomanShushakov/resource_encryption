@@ -76,6 +76,7 @@ async function executeOperation(operation, args) {
     case Operation.CREATE: await vault.create(args[0]); return null;
     case Operation.UNLOCK: await vault.unlock(args[0]); return null;
     case Operation.LOCK: vault.lock(); return null;
+    case Operation.REMOVE_LOCAL_VAULT: await vault.remove_local_vault(); return null;
     case Operation.CLOSE: vault.close(); return null;
     case Operation.ENCRYPT_RESOURCE: return await vault.encrypt_resource(args[0], args[1]);
     case Operation.DECRYPT_RESOURCE: return await vault.decrypt_resource(args[0], args[1], args[2]);
