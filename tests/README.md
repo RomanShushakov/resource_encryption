@@ -2,12 +2,14 @@
 
 ## Baseline and status
 
-This document records the local regression and publication verification of the resource-encryption
+This document records ongoing 0.1.2 release preparation, the local regression and publication verification of the resource-encryption
 0.1.1 release, completed on 2026-12-04, and historical verification of 0.1.0
 (source baseline b2e5d2b). Historical performance measurements and published
 archive hashes are retained separately. All test data is synthetic.
 
 ## Automated regression
+
+The following baseline describes the completed 0.1.1 release. See the 0.1.2 release preparation section for current results.
 
 | Component | Native | WASM-specific |
 |---|---:|---:|
@@ -166,6 +168,37 @@ Resource envelopes remain application-owned; IndexedDB persists the master
 envelope and vault metadata only.
 
 ## SDK and release verification
+
+### 0.1.2 release preparation
+
+The version increment and packaged smoke tests are committed at `c4493d2`.
+The final release source commit will be recorded after release preparation.
+
+| Verification | Expected | Confirmed result |
+|---|---:|---|
+| Native Rust | 298 | Pending final confirmation |
+| WASM storage | 147 | Pending final confirmation |
+| WASM runtime | 61 | Pending final confirmation |
+| JavaScript protocol | 43 | Pending final confirmation |
+| Automated regression total | 549 | Pending final confirmation |
+| Source-level browser suites | 11 | 11/11 passed |
+| Packaged SDK smoke checks | 28 | 28/28 passed |
+| TypeScript negative cases | 34 | Pending final strict compilation confirmation |
+| Public exports | 11 | 11/11 verified |
+| Archive files | 13 | 13 in package dry run |
+
+Local vault removal adds four persistent WASM tests covering successful
+removal, unavailable states, stale records and restoration of existing
+resources. The Worker backup suite additionally covers persistent removal,
+restoration and independent replacement vaults. The packaged SDK adds six
+checks for method availability, removal, persistence, backup restoration,
+resource recovery and unchanged runtime notifications.
+
+The assembled 0.1.2 SDK reported library version 0.1.2 and format 1. Its
+28 smoke checks passed in 732.18 ms in one local run, not a benchmark.
+The provisional package dry run reported 187.2 kB compressed and 805.0 kB
+unpacked. Final hashes and archive sizes will be recorded after assembly
+and isolated consumer verification. Publication has not yet been verified.
 
 ### 0.1.1 release preparation
 

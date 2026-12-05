@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.1.2 - Unreleased
+
+### Added
+
+- Public `ResourceEncryptionClient.removeLocalVault()` API for removing a
+  locked local vault without its passphrase.
+- Transactional removal using the expected vault identity, generation and
+  revision, with reinitialization required after ambiguous failures.
+- Four persistent WASM runtime tests and browser coverage for removal,
+  restoration and independent replacement vaults.
+
+### Changed
+
+- Expanded packaged SDK smoke coverage from 22 to 28 checks and negative
+  TypeScript cases from 32 to 34.
+- Updated public API, architecture, security and verification documentation
+  and the component and Rust structural architecture diagrams.
+
+### Compatibility and verification
+
+- Worker protocol version 2 gains an additive operation; deploy matching
+  client, Worker and WASM assets together. Cryptographic format, IndexedDB
+  schema, vault record schema and runtime dependencies remain unchanged.
+- Removal does not delete resource envelopes or exported backups and is not
+  secure erasure or cross-context key revocation.
+- All 11 source-level browser suites and 28 packaged SDK smoke checks passed.
+- Package assembly verified 11 public exports and 13 archive files.
+- Final automated regression, strict TypeScript rerun, archive repeatability,
+  isolated consumer verification and publication remain pending confirmation.
+
 ## 0.1.1 - 2026-12-04
 
 Published to npm at 2026-12-04T22:04:09.881Z (UTC).

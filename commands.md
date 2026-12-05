@@ -149,6 +149,9 @@ Expected: two unsupported-schema tests, one external upgrade test and one differ
 cargo test -p crypto_wasm --lib --target wasm32-unknown-unknown --locked
 ```
 
+Expected 0.1.2 runtime suite: 61 WASM tests, including four local vault removal tests.
+The full automated regression target is 549 tests (298 native, 208 WASM and 43 protocol).
+
 ## Generate browser bindings
 
 ```bash
@@ -254,7 +257,7 @@ grep -c '@ts-expect-error' tests/sdk/types.test.ts
 python3 tests/serve.py
 ```
 
-Open http://127.0.0.1:8765/tests/sdk/ and run the 22 smoke checks. Expected TypeScript negative case count: 32, with successful strict compilation. Stop the server with Ctrl+C. Initial Vite development-mode initialization was verified separately in Open WebUI; production bundling remains pending.
+Open http://127.0.0.1:8765/tests/sdk/ and run the 28 smoke checks. Expected TypeScript negative case count: 34, with successful strict compilation. Stop the server with Ctrl+C. Initial Vite development-mode initialization was verified separately in Open WebUI; production bundling remains pending.
 
 ### Archive creation and inspection
 
@@ -309,7 +312,8 @@ node --input-type=module -e 'console.log(import.meta.resolve("resource-encryptio
 node --input-type=module -e '
 import * as sdk from "resource-encryption";
 if (Object.keys(sdk).length !== 11 ||
-    typeof sdk.ResourceEncryptionClient.prototype.subscribeState !== "function") {
+    typeof sdk.ResourceEncryptionClient.prototype.subscribeState !== "function" ||
+    typeof sdk.ResourceEncryptionClient.prototype.removeLocalVault !== "function") {
     throw new Error("Unexpected public SDK contract");
 }
 console.log("[PASS] Public SDK contract");
@@ -348,7 +352,7 @@ node --check smoke.js
 python3 -m http.server 8766 --bind 127.0.0.1
 ```
 
-Open http://127.0.0.1:8766/ and require all 22 smoke checks to pass. Confirm the
+Open http://127.0.0.1:8766/ and require all 28 smoke checks to pass. Confirm the
 reported library version matches the release and the format is 1. Check that
 runtime requests load from node_modules/resource-encryption. Stop the server
 with Ctrl+C and return to the repository with `cd "$SDK_ROOT"`.
@@ -364,15 +368,15 @@ npm view resource-encryption name version --registry=https://registry.npmjs.org/
 An E404 does not reserve the package name. Do not commit credentials. Before publication, confirm distribution rights, review licenses, verify the final archive, complete Git review and commit the intended source files.
 
 Versions 0.1.0 and 0.1.1 have already been published. The following records
-the 0.1.1 release procedure; do not repeat publication for an existing version.
+the planned 0.1.2 release procedure; do not repeat publication for an existing version.
 For a future release, update the version and archive path, verify the new archive
 and obtain explicit release approval (interactive authentication and 2FA may
 be required).
 
 ```bash
-npm publish target/npm/resource-encryption-0.1.1.tgz --access public --dry-run
-npm publish target/npm/resource-encryption-0.1.1.tgz --access public
-npm view resource-encryption@0.1.1 dist --json
+npm publish target/npm/resource-encryption-0.1.2.tgz --access public --dry-run
+npm publish target/npm/resource-encryption-0.1.2.tgz --access public
+npm view resource-encryption@0.1.2 dist --json
 npm dist-tag ls resource-encryption
 npm view resource-encryption time --json
 ```
@@ -387,16 +391,16 @@ Run from the repository root:
 ```bash
 (
     set -euo pipefail
-    local_archive=target/npm/resource-encryption-0.1.1.tgz
-    published_dir=target/npm/published/v0.1.1
-    published_archive="$published_dir/resource-encryption-0.1.1.tgz"
+    local_archive=target/npm/resource-encryption-0.1.2.tgz
+    published_dir=target/npm/published/v0.1.2
+    published_archive="$published_dir/resource-encryption-0.1.2.tgz"
     mkdir -p "$published_dir"
     curl --fail --location --show-error \
-        https://registry.npmjs.org/resource-encryption/-/resource-encryption-0.1.1.tgz \
+        https://registry.npmjs.org/resource-encryption/-/resource-encryption-0.1.2.tgz \
         --output "$published_archive"
     sha1sum "$local_archive" "$published_archive"
     sha256sum "$local_archive" "$published_archive"
-    expected=$(npm view resource-encryption@0.1.1 dist.integrity)
+    expected=$(npm view resource-encryption@0.1.2 dist.integrity)
     actual="sha512-$(openssl dgst -sha512 -binary "$published_archive" | openssl base64 -A)"
     test "$expected" = "$actual"
     cmp "$local_archive" "$published_archive"
@@ -410,18 +414,19 @@ Verify installation from the public registry in a separate consumer:
 ```bash
 (
     set -euo pipefail
-    consumer=$(mktemp -d /tmp/resource-encryption-published-0.1.1.XXXXXX)
+    consumer=$(mktemp -d /tmp/resource-encryption-published-0.1.2.XXXXXX)
     cd "$consumer"
     npm init -y
     npm pkg set type=module
     npm install --save-exact --ignore-scripts --no-audit --no-fund \
         --registry=https://registry.npmjs.org/ --prefer-online \
-        resource-encryption@0.1.1
+        resource-encryption@0.1.2
     npm ls --all
     node --input-type=module -e '
 import * as sdk from "resource-encryption";
 if (Object.keys(sdk).length !== 11 ||
-    typeof sdk.ResourceEncryptionClient.prototype.subscribeState !== "function") {
+    typeof sdk.ResourceEncryptionClient.prototype.subscribeState !== "function" ||
+    typeof sdk.ResourceEncryptionClient.prototype.removeLocalVault !== "function") {
     throw new Error("Unexpected public SDK contract");
 }
 console.log(import.meta.resolve("resource-encryption"));
