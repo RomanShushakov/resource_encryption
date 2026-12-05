@@ -86,6 +86,13 @@ async function runTests() {
 
     client = new ResourceEncryptionClient(configuration);
 
+    assert(
+      typeof client.removeLocalVault === "function",
+      "Missing local vault removal method"
+    );
+
+    log("[PASS] Public local vault removal method");
+
     const states = [];
 
     const unsubscribe = client.subscribeState(
@@ -220,13 +227,90 @@ async function runTests() {
 
     await client.ready();
     await client.initialize();
+
     assert(await client.status() === "locked", "Expected persisted locked vault");
     assert(await client.vaultId() === vaultId, "Vault identity changed");
+
     await client.unlock(passphrase);
+
     assert(await client.exportBackup() === backup, "Backup changed");
+
     await verifyContent(client, id, revision, decoder.decode(updated));
     log("[PASS] Persistent recovery in new Worker");
+
+    await client.lock();
+
+    assert(
+      await client.status() === "locked",
+      "Expected locked vault before removal"
+    );
+
+    assert(
+      await client.removeLocalVault() === null,
+      "Unexpected removal result"
+    );
+
+    assert(
+      await client.status() === "empty",
+      "Expected empty vault after removal"
+    );
+
+    assert(
+      await client.vaultId() === null,
+      "Removed vault retains an identity"
+    );
+
+    log("[PASS] Local vault removal");
+
     await client.close();
+    await client.initialize();
+
+    assert(
+      await client.status() === "empty",
+      "Removed vault recovered from storage"
+    );
+
+    assert(
+      await client.vaultId() === null,
+      "Reinitialized vault retains an identity"
+    );
+
+    log("[PASS] Persistent local vault removal");
+
+    await client.importBackup(backup, passphrase);
+
+    assert(
+      await client.status() === "unlocked",
+      "Expected unlocked restored vault"
+    );
+
+    assert(
+      await client.vaultId() === vaultId,
+      "Restored vault identity mismatch"
+    );
+
+    log("[PASS] Backup restoration after removal");
+
+    await verifyContent(
+      client,
+      id,
+      revision,
+      decoder.decode(updated)
+    );
+
+    log("[PASS] Resource recovery after local vault removal");
+
+    assert(client.state === "ready", "Client not ready");
+
+    assertStates(
+      recoveryStates,
+      ["initializing", "ready"]
+    );
+
+    log("[PASS] Runtime state preserved during removal and restoration");
+
+    await client.close();
+
     assert(await client.status() === "uninitialized", "Expected closed vault");
     log("[PASS] Close vault");
 
