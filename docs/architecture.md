@@ -153,13 +153,13 @@ The following diagrams are complementary views of the same architecture, not sep
 
 The execution boundaries, runtime communication, crate dependencies and separation between browser vault storage and application-managed resource persistence.
 
-![SDK component architecture](diagrams/sdk_architecture.svg)
+![SDK component architecture](diagrams/sdk_architecture.png)
 
 ### 12.2. Rust structural architecture
 
 Selected Rust types, fields, methods, ownership relationships and dependencies across crypto_wasm, crypto_storage and crypto_core. Method signatures are abbreviated; this is not an exhaustive API specification.
 
-![Rust structural architecture](diagrams/rust_structural_architecture.svg)
+![Rust structural architecture](diagrams/rust_structural_architecture.png)
 
 ### 12.3. Encryption and data flow
 
