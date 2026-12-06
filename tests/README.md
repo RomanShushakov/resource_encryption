@@ -2,14 +2,14 @@
 
 ## Baseline and status
 
-This document records ongoing 0.1.2 release preparation, the local regression and publication verification of the resource-encryption
+This document records v0.1.2 release verification and publication metadata, the local regression and publication verification of the resource-encryption
 0.1.1 release, completed on 2026-12-04, and historical verification of 0.1.0
 (source baseline b2e5d2b). Historical performance measurements and published
 archive hashes are retained separately. All test data is synthetic.
 
 ## Automated regression
 
-The following baseline describes the completed 0.1.1 release. See the 0.1.2 release preparation section for current results.
+The following baseline describes the completed 0.1.1 release. See the 0.1.2 release verification section for current results.
 
 | Component | Native | WASM-specific |
 |---|---:|---:|
@@ -169,10 +169,10 @@ envelope and vault metadata only.
 
 ## SDK and release verification
 
-### 0.1.2 release preparation
+### 0.1.2 release verification
 
 The version increment and packaged smoke tests are committed at `c4493d2`.
-The final release source commit will be recorded after release preparation.
+The published release source commit is `2cd206c01371a61103c4739c5c739e38aca85912`.
 
 | Verification | Expected | Confirmed result |
 |---|---:|---|
@@ -197,8 +197,19 @@ resource recovery and unchanged runtime notifications.
 The assembled 0.1.2 SDK reported library version 0.1.2 and format 1. Its
 28 smoke checks passed in 732.18 ms in one local run, not a benchmark.
 The provisional package dry run reported 187.2 kB compressed and 805.0 kB
-unpacked. Final hashes and archive sizes will be recorded after assembly
-and isolated consumer verification. Publication has not yet been verified.
+unpacked. Registry publication is confirmed by the following metadata. Final local archive
+comparison and isolated consumer results are not established by this record.
+
+#### Published 0.1.2 release
+
+- Published: 2026-12-05T15:59:31.484Z (UTC).
+- Registry version: 0.1.2 at verification.
+- Published archive: https://registry.npmjs.org/resource-encryption/-/resource-encryption-0.1.2.tgz
+- Registry unpacked size: 804977 bytes; 13 files.
+- SHA-1: `51a42089c8135ad91289bd524ae8fb83aac0eeea`.
+- npm SHA-512 integrity: `sha512-NhLCInofXRSiErID5CncyctIZSl2gEJHWnIGTt+7T9h6abS4hYcMGKf1SYeHmLjFFgsiNwrGMgJe+8S2tHnoJw==`.
+
+These are registry-reported hashes, not an independently verified archive comparison.
 
 ### 0.1.1 release preparation
 
@@ -286,17 +297,6 @@ Repeatability with cached compilation is not clean-machine reproducibility.
 The hashes refer to the original release, not archives rebuilt after README
 changes. Independent retrieval and comparison of the registry archive is not
 established by these results.
-
-## OWUI integration status
-
-The published SDK was installed in Open WebUI 0.13.5 using Node.js 22.23.5,
-Vite 5.4.21 and SvelteKit 2.70.3. Development-mode client creation, Worker/WASM
-initialization, version queries and empty persistent vault initialization
-succeeded after excluding resource-encryption from Vite dependency optimization.
-The subsequent OWUI adapter development has not yet integrated the 0.1.1
-lifecycle API. Full browser vault/resource lifecycle tests, persistence/recovery
-inside OWUI and production bundling remain pending. No actual encrypted OWUI resource storage
-or inference integration is claimed.
 
 ## Limitations
 

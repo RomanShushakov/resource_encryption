@@ -10,7 +10,7 @@ Version 0.1.2 adds explicit local vault removal to the existing SDK, including t
 npm install --save-exact resource-encryption@0.1.2
 ```
 
-This guide targets v0.1.2; the installation command requires that release to be published.
+This guide targets the published v0.1.2 release.
 
 The SDK uses native ES modules and requires a modern browser with WebAssembly, module Workers, IndexedDB and secure random generation. Serve the application over HTTPS (localhost is suitable for development). TypeScript 5.9.3 is the verified compiler baseline. JavaScript consumers do not need TypeScript, Rust or wasm-bindgen.
 
@@ -30,7 +30,7 @@ optimizeDeps: {
 
 Preserve existing exclusions and other configuration options. Restart the Vite development server with `--force` to regenerate its dependency cache, then refresh the browser.
 
-This workaround was verified with `resource-encryption@0.1.0` in Open WebUI v0.13.5 using Vite 5.4.21, SvelteKit 2.70.3 and Node.js 22.23.5. Client construction, Worker/WASM readiness, version queries and explicit initialization of an empty persistent vault succeeded. Full Open WebUI resource lifecycle integration and production build compatibility have not yet been verified. This is a development integration note, not a general bundler compatibility guarantee.
+This workaround was verified in development with resource-encryption@0.1.0, Vite 5.4.21, SvelteKit 2.70.3 and Node.js 22.23.5. Client construction, Worker/WASM readiness, version queries and empty vault initialization succeeded. This is not a general production bundler compatibility guarantee.
 
 ## Quick start
 

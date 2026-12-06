@@ -1,7 +1,7 @@
 /**
  * Communication protocol for the resource encryption worker.
  *
- * Independent of Open WebUI and frontend frameworks.
+ * Independent of application and frontend frameworks.
  */
 
 export const PROTOCOL_VERSION = 2;

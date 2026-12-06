@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.1.2 - Unreleased
+## 0.1.2 - 2026-12-05
+
+Published to npm at 2026-12-05T15:59:31.484Z (UTC).
+Package source commit: `2cd206c01371a61103c4739c5c739e38aca85912`.
 
 ### Added
 
@@ -28,7 +31,8 @@
 - All 11 source-level browser suites and 28 packaged SDK smoke checks passed.
 - Package assembly verified 11 public exports and 13 archive files.
 - Final automated regression, strict TypeScript rerun, archive repeatability,
-  isolated consumer verification and publication remain pending confirmation.
+  and isolated consumer verification remain pending confirmation in the release record.
+- Registry publication and package metadata are confirmed.
 
 ## 0.1.1 - 2026-12-04
 

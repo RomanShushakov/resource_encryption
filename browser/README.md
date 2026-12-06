@@ -68,7 +68,7 @@ Resource types are `chat`, `note` and `file`. Resource IDs are canonical lowerca
 
 ## Protocol version 2
 
-The message protocol version (2), cryptographic format version (1), storage schema version (1) and library version (0.1.2 target release) are independent.
+The message protocol version (2), cryptographic format version (1), storage schema version (1) and library version (0.1.2 release) are independent.
 
 The client sends a configuration event before any operation:
 
@@ -140,8 +140,8 @@ Concurrent record changes can invalidate stale state. Reinitialize and inspect s
 
 ## Integration and security boundaries
 
-The package requires browser support for module Workers, WebAssembly and IndexedDB. Instantiate the client in a browser context, not during server-side rendering. Vite development dependency optimization can relocate the SDK module and break its relative Worker URL; see the npm consumer guide for the verified Open WebUI workaround.
+The package requires browser support for module Workers, WebAssembly and IndexedDB. Instantiate the client in a browser context, not during server-side rendering. Vite development dependency optimization can relocate the SDK module and break its relative Worker URL; see the npm consumer guide for the development-mode workaround.
 
 Worker isolation is an execution boundary, not a security boundary against malicious same-origin code. The application remains responsible for authorization, plaintext handling, resource persistence and transport security. The SDK does not guarantee rollback protection, secure erasure of every memory copy, immediate cross-context key revocation or protection from compromised browser code.
 
-See [verification](../tests/README.md) for the test suites. The initial Open WebUI development-mode runtime initialization has been verified; full application lifecycle integration and production bundling remain pending.
+See [verification](../tests/README.md) for the test suites.

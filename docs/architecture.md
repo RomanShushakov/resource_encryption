@@ -133,15 +133,15 @@ Applications can subscribe to client runtime transitions to invalidate access wh
 
 Applications must obtain informed confirmation before local removal, invalidate resource access and clear application-owned plaintext. Explain that encrypted resources remain but access may be lost. Never automatically remove or replace a vault after authentication failure. Reconcile status and identity before creation or restoration.
 
-Open WebUI 0.13.5 development initialization with the published SDK was verified using Vite 5.4.21 and SvelteKit 2.70.3. Excluding resource-encryption from Vite dependency optimization preserves the Worker-relative asset path in development. Full lifecycle, reload/recovery and production bundling are pending. The synthetic test route is not a production feature.
+For Vite development integration, excluding resource-encryption from dependency optimization preserves the Worker-relative asset path. See the npm consumer guide. Production bundling is not covered by the SDK verification suites.
 
-A proposed encrypted OWUI persistence path would store opaque resource envelopes on the server while retaining the encrypted master envelope locally. This is a proposed integration, not implemented SDK behavior. Remote inference requires plaintext context unless a separate confidential computation architecture is used. Before deployment, verify all temporary state, streaming, logs, caches, MCP calls, files, indexes and backups for unintended plaintext persistence.
+An application can store encrypted resource envelopes on a persistence service while retaining the encrypted master envelope locally. Remote inference requires plaintext context unless a separate confidential computation architecture is used. Before deployment, verify temporary state, streaming, logs, caches, external integrations, files, indexes and backups for unintended plaintext persistence.
 
 ## 11. Verification and limitations
 
 The v0.1.1 development regression passed 298 native Rust, 204 WASM-specific and 43 protocol tests (545 total), all 11 source-level browser integration suites including 154 concurrency checks and 38 lifecycle notification tests, 22 packaged SDK smoke checks, strict TypeScript compilation with 32 negative cases, and seven runtime artifact comparisons. See [verification](../tests/README.md) for commands, measurements and scope. Final release archive reproducibility and installation verification are separate release preparation steps.
 
-During v0.1.2 development, all 61 WASM runtime tests passed, including four new removal tests. The extended Worker backup and recovery suite passed removal, restoration and replacement isolation checks. All 43 protocol tests and strict TypeScript compilation with 34 negative cases passed. Full release regression and package verification remain pending.
+During v0.1.2 development, all 61 WASM runtime tests passed, including four new removal tests. The extended Worker backup and recovery suite passed removal, restoration and replacement isolation checks. All 43 protocol tests and strict TypeScript compilation with 34 negative cases passed. All 11 source-level browser suites and 28 packaged SDK smoke checks passed. See the verification document for publication metadata and remaining verification limitations.
 
 The SDK does not implement sharing, master key rotation, automatic device synchronization, streaming encryption, malicious rollback prevention or confidential inference. Security assumptions and operational requirements are maintained in [SECURITY.md](../SECURITY.md).
 

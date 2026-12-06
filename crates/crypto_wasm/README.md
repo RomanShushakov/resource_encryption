@@ -1,6 +1,6 @@
 # WASM Resource Encryption
 
-`crypto_wasm` is the runtime integration crate of resource-encryption 0.1.2. It combines the cryptographic core with account-scoped persistent vault storage and exposes browser bindings through wasm-bindgen 0.2.130. It builds as `cdylib` and `rlib`, forbids unsafe code in this crate, and has no dependency on Open WebUI or MLS.
+`crypto_wasm` is the runtime integration crate of resource-encryption 0.1.2. It combines the cryptographic core with account-scoped persistent vault storage and exposes browser bindings through wasm-bindgen 0.2.130. It builds as `cdylib` and `rlib`, forbids unsafe code in this crate, and has no application-specific dependencies.
 
 ## Modules and target boundaries
 
@@ -157,7 +157,7 @@ VaultError wraps CryptoError and, on WASM, StorageError, preserving their stable
 
 ## Verification
 
-The release source contains 72 native tests (56 in-memory vault, 14 binding validation, 2 version functions) and 61 WASM-specific tests (58 persistent vault, 3 browser bindings). WASM tests are configured for a dedicated Worker. All 61 WASM-specific tests passed during removal development, including four new persistent lifecycle tests. Native counts are unchanged; full release regression remains pending.
+The release source contains 72 native tests (56 in-memory vault, 14 binding validation, 2 version functions) and 61 WASM-specific tests (58 persistent vault, 3 browser bindings). WASM tests are configured for a dedicated Worker. All 61 WASM-specific tests passed during removal development, including four new persistent lifecycle tests. Native test counts are unchanged from v0.1.1. See the verification document for release evidence.
 
 From the workspace root:
 

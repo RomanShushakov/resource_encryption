@@ -162,7 +162,7 @@ wasm-bindgen --target web \
     target/wasm32-unknown-unknown/release/crypto_wasm.wasm
 ```
 
-The target directory is ignored. The generated module is a development artifact, separate from the published npm runtime used in the Open WebUI development PoC.
+The target directory is ignored. The generated module is a development artifact, separate from the published npm runtime distributed to consumers.
 
 ## JavaScript verification
 
@@ -257,7 +257,7 @@ grep -c '@ts-expect-error' tests/sdk/types.test.ts
 python3 tests/serve.py
 ```
 
-Open http://127.0.0.1:8765/tests/sdk/ and run the 28 smoke checks. Expected TypeScript negative case count: 34, with successful strict compilation. Stop the server with Ctrl+C. Initial Vite development-mode initialization was verified separately in Open WebUI; production bundling remains pending.
+Open http://127.0.0.1:8765/tests/sdk/ and run the 28 smoke checks. Expected TypeScript negative case count: 34, with successful strict compilation. Stop the server with Ctrl+C.
 
 ### Archive creation and inspection
 
@@ -367,8 +367,8 @@ npm view resource-encryption name version --registry=https://registry.npmjs.org/
 
 An E404 does not reserve the package name. Do not commit credentials. Before publication, confirm distribution rights, review licenses, verify the final archive, complete Git review and commit the intended source files.
 
-Versions 0.1.0 and 0.1.1 have already been published. The following records
-the planned 0.1.2 release procedure; do not repeat publication for an existing version.
+Versions 0.1.0, 0.1.1 and 0.1.2 have already been published. The following records
+the 0.1.2 release procedure; do not repeat publication for an existing version.
 For a future release, update the version and archive path, verify the new archive
 and obtain explicit release approval (interactive authentication and 2FA may
 be required).
